@@ -77,7 +77,27 @@ export function dayPower(rows: CounterRow[], key: string): Float32Array {
     const a = yieldAt(rows, t - HALF_SPAN_MS), b = yieldAt(rows, t + HALF_SPAN_MS);
     if (a !== null && b !== null) power[c] = Math.max(0, (b - a) / ((2 * HALF_SPAN_MS) / 3_600_000));
   }
+  dropCatchUp(power);
   return power;
+}
+
+/** Vor oder nach einer Lücke holt der Zähler manchmal auf einmal nach; das ergibt ein einzelnes Fenster mit
+ * scheinbar sehr hoher Leistung (ein einsamer Kegel im Bild). Ein Fenster am Rand einer Lücke, das weit über
+ * den Fenstern auf seiner anderen Seite liegt, gilt deshalb als ohne Messwert. */
+function dropCatchUp(power: Float32Array): void {
+  const ok = (c: number) => c >= 0 && c < power.length && !Number.isNaN(power[c]);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (let c = 0; c < power.length; c++) {
+      if (!ok(c)) continue;
+      const left = ok(c - 1), right = ok(c + 1);
+      if (left === right) continue; // nur Fenster direkt neben einer Lücke
+      const dir = left ? -1 : 1;
+      let ref = 0;
+      for (let k = 1; k <= 3; k++) if (ok(c + dir * k)) ref = Math.max(ref, power[c + dir * k]);
+      if (power[c] > ref * 1.5 + 5) { power[c] = NaN; changed = true; }
+    }
+  }
 }
 
 /**

@@ -41,6 +41,16 @@ describe('Landschaft aus den Messwerten', () => {
     for (let c = 0; c < COLS; c++) if (!Number.isNaN(ok[c])) expect(Math.abs(back[c] - ok[c])).toBeLessThan(peak * 0.01);
   });
 
+  it('zeigt keine einsame Spitze, wenn der Zähler vor einer Lücke auf einmal nachholt', () => {
+    const y = fixtureYear();
+    // 22.10.: um 19:20 Uhr ein Sprung zwischen lauter Nullen, danach keine Stände mehr; 07.07.: zwei Sprünge vor einer Lücke
+    const oct = y.days.find((d) => d.key === '2026-10-22')!;
+    expect(Math.max(...[...oct.power].filter((v) => !Number.isNaN(v)).slice(-12))).toBeLessThan(5);
+    const jul = y.days.find((d) => d.key === '2026-07-07')!;
+    expect(Math.max(...[...jul.power].filter((v) => !Number.isNaN(v)))).toBeLessThan(200);
+    expect(y.maxPower).toBeLessThan(200);
+  });
+
   it('lässt einen Tag ohne Messwerte als Lücke, nicht als null', () => {
     const y = buildYear(syntheticPoints('2026-06-01', 5, () => 10, [2]), '2026-06-01', '2026-06-05');
     expect(y.days[2].energy).toBeNull();
