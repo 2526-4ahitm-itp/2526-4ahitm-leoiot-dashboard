@@ -152,7 +152,8 @@ export function level(year: Year, day: number, col: number): number {
   return Number.isNaN(v) ? 0 : Math.min(1, v / year.maxPower);
 }
 
-/** Gitter für die Landschaft, leicht geglättet wie im Prototyp: Reihe = Tag (mit leeren Rändern), Spalte = Fenster. */
+/** Gitter für die Landschaft: Reihe = Tag (mit leeren Rändern), Spalte = Fenster. Geglättet wird nur innerhalb
+ * eines Tages; zwischen den Tagen nicht, damit jeder Grat seine eigene Kurve zeigt (design D13). */
 export function heightGrid(year: Year, pad: number): Float32Array {
   const rows = year.days.length + pad * 2;
   const out = new Float32Array(rows * COLS);
@@ -160,7 +161,7 @@ export function heightGrid(year: Year, pad: number): Float32Array {
   const col = (d: number, c: number) => (raw(d, c - 1) + raw(d, c) * 2 + raw(d, c + 1)) / 4;
   for (let r = 0; r < rows; r++) {
     const d = r - pad;
-    for (let c = 0; c < COLS; c++) out[r * COLS + c] = col(d, c) * 0.9 + (col(d - 1, c) + col(d + 1, c)) * 0.05;
+    for (let c = 0; c < COLS; c++) out[r * COLS + c] = col(d, c);
   }
   return out;
 }
