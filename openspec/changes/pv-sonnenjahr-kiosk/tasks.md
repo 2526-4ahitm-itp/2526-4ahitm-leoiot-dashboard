@@ -59,3 +59,9 @@ Tasks marked **(human, vm23)** need `sudo` on the host and are done by Daniel. T
 - [x] 9.1 Release pull request `main` → `release` only when Daniel says so; verify the deployment workflow is green and `docker compose ps` on vm23 (read only) shows `kiosk2` healthy — done 2026-11-03: release #149, deployment run green, `leoiot-pv-kiosk2-1` healthy on vm23, all 12 smoke routes 200
 - [x] 9.2 **(human, vm23)** Daniel installs the proxy file and reloads nginx; verify `https://vm23.htl-leonding.ac.at/kiosk2/` shows the film with live data, `/kiosk/` still shows the main kiosk and the smoke routes pass — done 2026-11-03: Daniel installed the proxy file and reloaded nginx; `https://vm23.htl-leonding.ac.at/kiosk2/` answers 200 with the film, the container reads live data (lifetime yield 125 918.7 kWh)
 - [ ] 9.3 **(Daniel)** Acceptance on the real screen in the school, together with #120; verify the date and any device limitation are written in #123
+
+## 10. Distinct ridges (design D13)
+
+- [x] 10.1 Draw every day as its own ridge with crest, valley and a line of light on the crest; no smoothing across days; verify with stills at 4, 15, 30, 45, 55, 70, 80 and 92 s against the same stills from `main`, with the real fixture — done 2026-11-24, compared side by side; a second look by a tester confirmed the ridges read apart, line weight was then graded by distance
+- [x] 10.2 Treat a catch-up window at the edge of a gap as missing; verify with a test on the fixture (22.10. and 07.07.) — done 2026-11-24, test in `tests/yearData.test.ts`
+- [ ] 10.3 **(Daniel)** Watch the loop in motion on the real screen; verify the crest lines do not flicker and the frame rate holds
