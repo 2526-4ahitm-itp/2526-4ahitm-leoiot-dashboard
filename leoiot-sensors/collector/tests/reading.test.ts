@@ -48,11 +48,11 @@ describe('Readings are published as the contract specifies (message shape)', () 
 
   it('Live message after a reading: all known values, the time of the newest', () => {
     const live = createLiveState();
-    live.update(device!, 'co2', 868, 1000);
-    live.update(device!, 'humidity', 47, 2000);
-    const message = live.update(device!, 'temperature', 22.4, 3000);
-    expect(message.topic).toBe('leoiot/room-climate/105');
-    expect(JSON.parse(message.payload)).toEqual({
+    live.update(device!, { co2: 868 }, 1000);
+    live.update(device!, { humidity: 47 }, 2000);
+    const message = live.update(device!, { temperature: 22.4 }, 3000);
+    expect(message!.topic).toBe('leoiot/room-climate/105');
+    expect(JSON.parse(message!.payload)).toEqual({
       room: '105',
       device: 'nili3',
       source: 'sensor',
@@ -65,23 +65,31 @@ describe('Readings are published as the contract specifies (message shape)', () 
 
   it('First reading after a restart: only the delivered quantity', () => {
     const live = createLiveState();
-    const message = live.update(device!, 'co2', 868, 5000);
-    expect(JSON.parse(message.payload)).toEqual({ room: '105', device: 'nili3', source: 'sensor', ts: 5000, co2: 868 });
-    expect(message.payload).not.toContain('temperature');
-    expect(message.payload).not.toContain('humidity');
+    const message = live.update(device!, { co2: 868 }, 5000);
+    expect(JSON.parse(message!.payload)).toEqual({ room: '105', device: 'nili3', source: 'sensor', ts: 5000, co2: 868 });
+    expect(message!.payload).not.toContain('temperature');
+    expect(message!.payload).not.toContain('humidity');
   });
 
   it('a newer value of a quantity replaces the older one', () => {
     const live = createLiveState();
-    live.update(device!, 'co2', 868, 1);
-    const message = live.update(device!, 'co2', 900, 2);
-    expect(JSON.parse(message.payload).co2).toBe(900);
+    live.update(device!, { co2: 868 }, 1);
+    const message = live.update(device!, { co2: 900 }, 2);
+    expect(JSON.parse(message!.payload).co2).toBe(900);
+  });
+
+  it('a reading older than the current live message is not published and changes no value', () => {
+    const live = createLiveState();
+    live.update(device!, { co2: 868 }, 3000);
+    expect(live.update(device!, { co2: 500, temperature: 10 }, 2999)).toBeNull();
+    const message = live.update(device!, { humidity: 47 }, 3000);
+    expect(JSON.parse(message!.payload)).toEqual({ room: '105', device: 'nili3', source: 'sensor', ts: 3000, co2: 868, humidity: 47 });
   });
 
   it('keeps room ids as written (case-sensitive)', () => {
     const live = createLiveState();
-    const message = live.update({ ...device!, room: 'UBiolab' }, 'co2', 500, 1);
-    expect(message.topic).toBe('leoiot/room-climate/UBiolab');
-    expect(JSON.parse(message.payload).room).toBe('UBiolab');
+    const message = live.update({ ...device!, room: 'UBiolab' }, { co2: 500 }, 1);
+    expect(message!.topic).toBe('leoiot/room-climate/UBiolab');
+    expect(JSON.parse(message!.payload).room).toBe('UBiolab');
   });
 });
