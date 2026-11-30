@@ -99,6 +99,52 @@ describe('Devices are read through a mapping', () => {
       expect(problems[0]).toContain('already mapped');
     });
 
+    it('accepts a readings topic beside the quantity topics, or alone', () => {
+      const both = parseDevices(mapping((d) => (d.readings = 'nili3/readings')));
+      expect(both[0]!.readings).toBe('nili3/readings');
+      expect(both[0]!.topics.co2).toBe(NILI3_CO2);
+      const alone = parseDevices(mapping((d) => { d.topics = {}; d.readings = 'nili3/readings'; }));
+      expect(alone[0]!.topics).toEqual({});
+      const noTopicsKey = parseDevices(mapping((d) => { delete d.topics; d.readings = 'nili3/readings'; }));
+      expect(noTopicsKey[0]!.readings).toBe('nili3/readings');
+      const table = topicTable(both);
+      expect(table.get('nili3/readings')).toMatchObject({ quantity: null, device: { device: 'nili3' } });
+      expect([...table.keys()].sort()).toEqual([NILI3_CO2, NILI3_HUMIDITY, NILI3_TEMPERATURE, 'nili3/readings'].sort());
+    });
+
+    it('rejects a readings topic that is also a quantity topic, of the same or of another device', () => {
+      const same = problemsOf(mapping((d) => (d.readings = NILI3_CO2)));
+      expect(same).toHaveLength(1);
+      expect(same[0]).toContain('devices[0] ("nili3")');
+      expect(same[0]).toContain('already mapped');
+      const other = problemsOf(mapping(() => {}, [{ device: 'b', room: '106', source: 'sensor', readings: NILI3_CO2 }]));
+      expect(other[0]).toContain('devices[1] ("b")');
+      const reverse = problemsOf(mapping((d) => (d.readings = 'x/r'), [{ device: 'b', room: '106', source: 'sensor', topics: { co2: 'x/r' } }]));
+      expect(reverse[0]).toContain('devices[1] ("b")');
+    });
+
+    it('rejects a readings topic used by two devices', () => {
+      const problems = problemsOf(
+        mapping((d) => (d.readings = 'x/r'), [{ device: 'b', room: '106', source: 'sensor', readings: 'x/r' }]),
+      );
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain('devices[1] ("b")');
+    });
+
+    it('rejects an empty, non-text or wildcard readings topic', () => {
+      for (const readings of ['', 'a/+/b', 'a/#', 5]) {
+        const problems = problemsOf(mapping((d) => (d.readings = readings)));
+        expect(problems).toHaveLength(1);
+        expect(problems[0]).toContain('devices[0] ("nili3")');
+        expect(problems[0]).toContain('"readings"');
+      }
+    });
+
+    it('rejects a device without any topic', () => {
+      const problems = problemsOf(mapping((d) => { delete d.topics; }));
+      expect(problems[0]).toContain('at least one topic');
+    });
+
     it('rejects a topic pattern, because only exact topics are subscribed', () => {
       expect(problemsOf(mapping((d) => (d.topics.co2 = 'nili3/sensor/+/state')))[0]).toContain('not a pattern');
       expect(problemsOf(mapping((d) => (d.topics.co2 = 'nili3/sensor/#')))[0]).toContain('not a pattern');

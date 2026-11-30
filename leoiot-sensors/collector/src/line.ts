@@ -16,6 +16,23 @@ export function toLine(device: Device, quantity: Quantity, value: number, timest
   );
 }
 
+/** One point with all the given fields, in a fixed order, at the given timestamp (a reading of a readings topic). */
+export function toReadingLine(device: Device, values: Partial<Record<Quantity, number>>, timestampNs: bigint): string {
+  const fields = (['co2', 'temperature', 'humidity'] as const)
+    .filter((q) => values[q] !== undefined)
+    .map((q) => `${q}=${values[q]}`)
+    .join(',');
+  return (
+    `room_climate,device=${escapeTag(device.device)},room=${escapeTag(device.room)},` +
+    `source=${escapeTag(device.source)} ${fields} ${timestampNs}`
+  );
+}
+
+/** A measurement time (ms) as a nanosecond timestamp, exactly: the same time always gives the same timestamp. */
+export function msToNs(ms: number): bigint {
+  return BigInt(Math.trunc(ms)) * 1_000_000n;
+}
+
 /**
  * Receipt time (ms) as a nanosecond timestamp. Every point gets its own
  * timestamp: when two values arrive in the same millisecond the later one is
