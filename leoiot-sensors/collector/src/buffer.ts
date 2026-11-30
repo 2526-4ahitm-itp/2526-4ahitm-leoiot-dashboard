@@ -6,7 +6,7 @@ import type { Log } from './log.js';
 
 export interface Point {
   line: string;
-  /** Receipt time in ms. */
+  /** Receipt time in ms (when the reading was buffered); the age limit counts from it, not from the time in `line`. */
   receivedMs: number;
 }
 

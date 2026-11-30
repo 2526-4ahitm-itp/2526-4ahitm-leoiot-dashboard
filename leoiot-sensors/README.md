@@ -163,6 +163,30 @@ npm run dev
 
 The token must be a read-only token of the database, typed or supplied from the environment of your shell; never write it into a file of the repository, and never use a write token. The browser listener of the broker is read-only by its access rules (`leoiot-platform/broker/acl-websocket`).
 
+## Device mapping
+
+`collector/devices.json` lists the devices the collector reads. Per device: `device`, `room`, `source` (`sensor` or `simulated`) and the topics it delivers on, exact topics only (no `+`, no `#`, nothing empty):
+
+- `topics`: per quantity (`co2`, `temperature`, `humidity`) the topic that carries it as a plain number. The value is stored at the time of receipt.
+- `readings` (optional, may replace `topics`): one topic that carries whole readings as JSON objects, `{"t": <ms since epoch>, "co2": 868, "temperature": 22.4, "humidity": 47}`. Any non-empty subset of the three quantities is fine; unknown fields are ignored; each invalid quantity is dropped and logged on its own. One message is one point with all its valid fields. `t` is the time the device measured the reading: it is used when it lies between 24 hours before and 60 seconds after the receipt; later than that the reading is stored at the receipt time, earlier than that it is dropped (both are logged); without `t` the receipt time is used. A resent reading has the same time and so overwrites its point.
+
+A topic belongs to one device and has one meaning: the mapping is rejected when a readings topic is also a quantity topic or is used twice. A reading older than the room's current live message is only stored, never published, so a backlog does not move the live value back. The write buffer's limit (`SENSORS_BUFFER_MAX_AGE_MS`) counts from the time a reading was received, not from its measurement time.
+
+Try a readings topic locally (stack and collector as in "Run the collector locally", but start the collector with a mapping that has the topic):
+
+```
+set -a; . .dev-stack/collector.env; set +a
+jq '.devices[0].readings = "nili3/readings"' devices.json > .dev-stack/devices-readings.json
+SENSORS_DEVICES_FILE=.dev-stack/devices-readings.json npm start
+```
+
+Then in the second terminal publish a backlog of the last ten minutes (60 readings measured 10 s apart, sent 100 ms apart), or a reading without `t`:
+
+```
+npm run stack:publish -- --readings-topic nili3/readings --age-ms 600000 --count 60 --interval 100
+npm run stack:publish -- --readings-topic nili3/readings --no-t --count 1
+```
+
 ## Collector variables
 
 All settings come from the environment. When a required variable is missing, the collector exits at once with code 1 and names each missing variable; it never prints a credential.
