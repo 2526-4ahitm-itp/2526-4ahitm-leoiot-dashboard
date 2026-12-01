@@ -3,6 +3,9 @@ substitutions:
 
 esphome:
   name: ${name}
+  # The buffer and message format of the readings topic (nili3/readings), see below.
+  includes:
+    - readings.h
   # platform: ESP32
   # board: featheresp32
   # platformio_options:
@@ -53,6 +56,7 @@ web_server:
   port: 80
 
 mqtt:
+  id: mqtt_client
   broker: !secret mqtt_broker
   port: !secret mqtt_port
   username: !secret mqtt_user
@@ -73,6 +77,64 @@ mqtt:
   log_topic:
     topic: nili3/debug
     level: WARN
+  # A connection found dead may have swallowed the readings handed to it in its last minute or two
+  # (keepalive 60 s). Send those again after the reconnect; the collector stores a duplicate once.
+  on_disconnect:
+    then:
+      - lambda: |-
+          auto now = id(sntp_time).now();
+          if (now.is_valid())
+            leoiot::readings.rewind(static_cast<uint32_t>(now.timestamp) - leoiot::RESEND_WINDOW_S);
+
+# The measurement time of the readings on nili3/readings. Until the first sync the readings carry
+# no time and are only sent live.
+time:
+  - platform: sntp
+    id: sntp_time
+
+# Readings topic (openspec/specs/sensors/box-firmware/): every 10 s one JSON reading with the
+# latest CO2, temperature and humidity and its measurement time, QoS 1, not retained. Readings with
+# a time are kept for 2 hours and sent oldest first at most 5 per second, so that a Wi-Fi dropout
+# leaves no gap in the history. The per-sensor state topics stay as they are.
+interval:
+  - interval: 10s
+    then:
+      - lambda: |-
+          const uint32_t ms = millis();
+          auto now = id(sntp_time).now();
+          leoiot::Reading r{now.is_valid() ? static_cast<uint32_t>(now.timestamp) : 0u,
+                            leoiot::latest_co2.get(ms, leoiot::READING_MAX_AGE_MS),
+                            leoiot::latest_temperature.get(ms, leoiot::READING_MAX_AGE_MS),
+                            leoiot::latest_humidity.get(ms, leoiot::READING_MAX_AGE_MS)};
+          if (std::isnan(r.co2) && std::isnan(r.temperature) && std::isnan(r.humidity))
+            return;
+          if (r.t_s != 0) {
+            leoiot::readings.push(r);
+            return;
+          }
+          char buf[96];
+          size_t n = leoiot::format_reading(buf, sizeof(buf), r, false);
+          if (n > 0 && id(mqtt_client).is_connected())
+            id(mqtt_client).publish("${name}/readings", buf, n, 1, false);
+  - interval: 200ms
+    then:
+      - lambda: |-
+          static bool backlog = false;
+          const size_t unsent = leoiot::readings.unsent();
+          if (unsent == 0 || !id(mqtt_client).is_connected())
+            return;
+          if (unsent > 1 && !backlog) {
+            ESP_LOGI("readings", "Sending %u kept readings", static_cast<unsigned>(unsent));
+            backlog = true;
+          }
+          char buf[96];
+          size_t n = leoiot::format_reading(buf, sizeof(buf), leoiot::readings.next(), true);
+          if (n == 0 || id(mqtt_client).publish("${name}/readings", buf, n, 1, false))
+            leoiot::readings.mark_sent();
+          if (backlog && leoiot::readings.unsent() == 0) {
+            ESP_LOGI("readings", "Kept readings sent");
+            backlog = false;
+          }
 
 captive_portal:
 
@@ -133,12 +195,16 @@ sensor:
       accuracy_decimals: 1
       filters:
         - lambda: return x-6;
+      on_value:
+        - lambda: leoiot::latest_temperature.set(x, millis());
     pressure:
       name: ${name}_Pressure
       id: pressure
     humidity:
       name: ${name}_Humidity
       id: humidity
+      on_value:
+        - lambda: leoiot::latest_humidity.set(x, millis());
 
   - platform: adc
     pin: GPIO32
@@ -169,6 +235,7 @@ sensor:
 
       on_value:
         then:
+          - lambda: leoiot::latest_co2.set(x, millis());
           - logger.log:
               format: "MHZ19 reports co2 value %.1f"
               args: [ 'id(co2).state' ]     

@@ -3,7 +3,26 @@
 ESPHome firmware of the room-climate sensor boxes of the school. Today there is one box, `nili3` in room 105: an ESP32 with an MH-Z19 CO₂ sensor, a BME280 for temperature, pressure and humidity, an LDR for illuminance, a motion sensor and a NeoPixel traffic light. Its configuration is `nili-ldr/nili-ldr.yaml`; the behaviour is specified in `openspec/specs/sensors/box-firmware/`.
 
 - The NeoPixel shows the air state with the limits of the dashboard: green below 800 ppm, yellow from 800 to 1000 ppm, red above 1000 ppm. The limits are fixed in the firmware; the box does not read them from MQTT.
-- The box joins the Wi-Fi network `htlleonding-iot` and reports to the platform broker on vm23 (`vm23.htl-leonding.ac.at:1883`) on the topics `nili3/sensor/<sensor id>/state`. The collector (`../collector/`) reads three of them (CO₂, temperature, humidity); the box also publishes `nili3/status` (`online` while it is connected).
+- The box joins the Wi-Fi network `htlleonding-iot` and reports to the platform broker on vm23 (`vm23.htl-leonding.ac.at:1883`) on the topics `nili3/sensor/<sensor id>/state`, and every 10 seconds one whole reading on `nili3/readings` (see [Readings topic](#readings-topic)). It also publishes `nili3/status` (`online` while it is connected).
+
+## Readings topic
+
+Every 10 seconds the box publishes one JSON reading with its latest CO₂, temperature and humidity on `nili3/readings`, with QoS 1 and not retained, for example `{"t":1795507200000,"co2":868,"temperature":22.4,"humidity":47.1}`. `t` is the measurement time in milliseconds since the epoch. The box takes it from SNTP (the `pool.ntp.org` servers ESPHome uses by default). The format and how the collector stores it are specified in `openspec/specs/sensors/collector/`.
+
+- **No gaps after a dropout:** the school's Wi-Fi drops the box many times a day during lessons. The box keeps the readings of the last 2 hours in memory (`readings.h`, 720 readings, about 12 kB) and sends the unsent ones oldest first, at most 5 per second, once it is connected again. A full 2-hour backlog takes about 2.5 minutes; new readings queue behind it.
+- **Resending:** when a connection is found dead, the readings handed to it in the 3 minutes before are sent again, because the broker may never have received them. The collector stores a reading sent twice as one point.
+- **Before the first time sync:** readings carry no `t` and are only sent live, never kept.
+- **Restart:** the kept readings are lost.
+- **Stopped sensor:** a quantity whose sensor has not reported for 25 seconds is left out of the reading.
+- **Per-sensor topics:** they stay as they are.
+- **Logs:** the box logs "Sending N kept readings" and "Kept readings sent" at level INFO (serial port and web page).
+
+The buffer and the message format are plain C++ in `nili-ldr/readings.h`. Their tests run on any computer with a C++17 compiler:
+
+```bash
+cd leoiot-sensors/firmware/nili-ldr
+c++ -std=c++17 -Wall -Wextra -o /tmp/readings_test tests/readings_test.cpp && /tmp/readings_test
+```
 
 ## Secrets
 
