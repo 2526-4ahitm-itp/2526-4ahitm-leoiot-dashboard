@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { markerColour, routeMarkers, stairMarkers, stopMarkers, turnMarkers } from '../src/nav/markers';
+import { markerColour, routeMarkers, stairMarkers, START_COLOUR, stopMarkers, turnMarkers } from '../src/nav/markers';
 import type { RoutePoint } from '../src/nav/route';
 
 function p(x: number, z: number, floor: RoutePoint['floor'] = 'E'): RoutePoint {
@@ -123,5 +123,9 @@ describe('markerColour', () => {
   it('cycles once past the end of the palette', () => {
     const paletteSize = new Set(Array.from({ length: 32 }, (_, i) => markerColour(i))).size;
     expect(markerColour(0)).toBe(markerColour(paletteSize));
+  });
+
+  it("never uses the start's red", () => {
+    for (let i = 0; i < 32; i++) expect(markerColour(i)).not.toBe(START_COLOUR);
   });
 });

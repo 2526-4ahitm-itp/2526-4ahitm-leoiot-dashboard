@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTimestamps, escapeTag, toLine } from '../src/line.js';
+import { createTimestamps, escapeTag, msToNs, toLine, toReadingLine } from '../src/line.js';
 import { nili3 } from './helpers.js';
 
 const [device] = nili3();
@@ -11,6 +11,13 @@ describe('Readings are stored as the contract specifies (line protocol)', () => 
     );
     expect(toLine(device!, 'co2', 868, 5n)).toBe('room_climate,device=nili3,room=105,source=sensor co2=868 5');
     expect(toLine(device!, 'humidity', 47.25, 5n)).toBe('room_climate,device=nili3,room=105,source=sensor humidity=47.25 5');
+  });
+
+  it('writes a reading as one point with all its fields in a fixed order, at the exact time', () => {
+    expect(toReadingLine(device!, { humidity: 47, co2: 868, temperature: 22.4 }, msToNs(1_795_507_200_000))).toBe(
+      'room_climate,device=nili3,room=105,source=sensor co2=868,temperature=22.4,humidity=47 1795507200000000000',
+    );
+    expect(toReadingLine(device!, { temperature: 22.4 }, 5n)).toBe('room_climate,device=nili3,room=105,source=sensor temperature=22.4 5');
   });
 
   it('never writes an integer suffix, so every field stays a float', () => {

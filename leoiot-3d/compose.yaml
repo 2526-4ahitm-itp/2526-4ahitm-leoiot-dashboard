@@ -9,12 +9,40 @@ services:
     # 172.18.0.0/16, which covers the IoT Wi-Fi (172.18.200.0/24) and cut the
     # sensor boxes off from the broker on 2026-11-02.
     network_mode: bridge
+    # The MCP server (service mcp, which shares this container's network) reads
+    # the public /mqtt of this very host. On vm23 the host's public address is
+    # not reachable from a container (hairpin, "connack timeout", 2026-12-14),
+    # so the name points at the host's side of the Docker bridge instead: the
+    # host nginx answers there, and TLS still matches the name.
+    extra_hosts:
+      - "vm23.htl-leonding.ac.at:host-gateway"
     ports:
       # Local only; the host nginx forwards /3d/ to this port. The browser
       # reaches the broker through the host's /mqtt, so no network is joined.
       - "127.0.0.1:8091:8091"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8091/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  # MCP server for AI assistants at /3d/mcp (spec model3d/ai-connector). Shares
+  # the explorer's network namespace: the explorer's nginx reaches it at
+  # 127.0.0.1:8095, and no Compose network is created (see network_mode above).
+  # If it is down, only /3d/mcp fails; the 3D page is served on.
+  mcp:
+    build:
+      context: .
+      dockerfile: mcp/Dockerfile
+    restart: unless-stopped
+    network_mode: "service:explorer"
+    environment:
+      # The public, anonymous, read-only broker, as a browser reaches it
+      MCP_MQTT_URL: ${MCP_MQTT_URL:-wss://vm23.htl-leonding.ac.at/mqtt}
+      MCP_PUBLIC_BASE: ${MCP_PUBLIC_BASE:-https://vm23.htl-leonding.ac.at}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8095/3d/mcp/healthz || exit 1"]
       interval: 30s
       timeout: 5s
       start_period: 10s

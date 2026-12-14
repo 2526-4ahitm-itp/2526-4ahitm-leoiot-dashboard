@@ -13,13 +13,16 @@ export interface Device {
   device: string;
   room: string;
   source: Source;
+  /** Per quantity the topic that carries it as a plain number (may be empty when `readings` is set). */
   topics: Partial<Record<Quantity, string>>;
+  /** Optional topic that carries whole readings as JSON objects (with the time the device measured them). */
+  readings?: string;
 }
 
-/** What a topic of the mapping stands for. */
+/** What a topic of the mapping stands for: one quantity, or (`quantity` null) whole readings. */
 export interface TopicEntry {
   device: Device;
-  quantity: Quantity;
+  quantity: Quantity | null;
 }
 
 export class MappingError extends Error {
@@ -87,10 +90,16 @@ export function parseDevices(raw: unknown): Device[] {
     }
 
     const topics: Partial<Record<Quantity, string>> = {};
-    if (!isRecord(entry.topics) || Object.keys(entry.topics).length === 0) {
-      problems.push(`${where}: "topics" must name at least one quantity`);
+    const hasTopics = entry.topics !== undefined;
+    const hasReadings = entry.readings !== undefined;
+    if (hasTopics && !isRecord(entry.topics)) {
+      problems.push(`${where}: "topics" must be an object with one topic per quantity`);
       ok = false;
-    } else {
+    } else if ((!hasTopics || Object.keys(entry.topics as object).length === 0) && !hasReadings) {
+      problems.push(`${where}: must name at least one topic ("topics" per quantity or "readings")`);
+      ok = false;
+    }
+    if (isRecord(entry.topics)) {
       for (const [quantity, topic] of Object.entries(entry.topics)) {
         if (!(QUANTITIES as readonly string[]).includes(quantity)) {
           problems.push(`${where}: unknown quantity ${JSON.stringify(quantity)} (use co2, temperature, humidity)`);
@@ -114,7 +123,32 @@ export function parseDevices(raw: unknown): Device[] {
       }
     }
 
-    if (ok) devices.push({ device: name, room: room as string, source: source as Source, topics });
+    let readings: string | undefined;
+    if (hasReadings) {
+      const topic = entry.readings;
+      if (typeof topic !== 'string' || topic === '') {
+        problems.push(`${where}: "readings" topic must be a non-empty text`);
+        ok = false;
+      } else if (/[+#\u0000]/.test(topic)) {
+        problems.push(`${where}: "readings" topic must be an exact topic, not a pattern: ${JSON.stringify(topic)}`);
+        ok = false;
+      } else {
+        const owner = topicOwner.get(topic);
+        if (owner !== undefined) {
+          problems.push(`${where}: "readings" topic ${JSON.stringify(topic)} is already mapped (${owner}); one topic has one meaning`);
+          ok = false;
+        } else {
+          topicOwner.set(topic, `${name} readings`);
+          readings = topic;
+        }
+      }
+    }
+
+    if (ok) {
+      const device: Device = { device: name, room: room as string, source: source as Source, topics };
+      if (readings !== undefined) device.readings = readings;
+      devices.push(device);
+    }
   });
 
   if (problems.length > 0) throw new MappingError(problems);
@@ -146,6 +180,7 @@ export function topicTable(devices: Device[]): Map<string, TopicEntry> {
       const topic = device.topics[quantity];
       if (topic !== undefined) table.set(topic, { device, quantity });
     }
+    if (device.readings !== undefined) table.set(device.readings, { device, quantity: null });
   }
   return table;
 }

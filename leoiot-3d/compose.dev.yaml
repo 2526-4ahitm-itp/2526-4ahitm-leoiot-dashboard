@@ -1,12 +1,27 @@
 # Local test stack, never deployed (deployment and CI read compose.yaml only).
 # Runs the production image of the explorer behind a proxy that behaves like
-# vm23, with a development broker. Open http://localhost:8000/3d/ and publish
+# vm23, with a development broker and the MCP server. Open http://localhost:8000/3d/
+# (MCP: http://localhost:8000/3d/mcp) and publish
 # test data with `npm run dev:publish` in explorer/ (see README.md).
 name: leoiot-3d-dev
 
 services:
   explorer:
     build: ./explorer
+
+  # The MCP server (spec model3d/ai-connector) at http://localhost:8000/3d/mcp,
+  # reading the development broker; links point to the local proxy.
+  mcp:
+    build:
+      context: .
+      dockerfile: mcp/Dockerfile
+    network_mode: "service:explorer"
+    environment:
+      MCP_MQTT_URL: ws://mosquitto:9001
+      MCP_PUBLIC_BASE: http://localhost:${DEV_PROXY_PORT:-8000}
+    depends_on:
+      mosquitto:
+        condition: service_started
 
   mosquitto:
     image: eclipse-mosquitto:2

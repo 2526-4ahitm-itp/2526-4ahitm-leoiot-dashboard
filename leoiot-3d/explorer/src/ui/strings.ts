@@ -18,6 +18,9 @@ export const strings = {
     '2': 'Floor 2',
     T: 'Gym',
     reset: 'Reset View',
+    // The floor field of the phone layout and its popup (spec model3d/phone-layout)
+    floors: 'Floors',
+    chooseFloor: 'Choose a floor',
   },
   heatmap: {
     temperature: 'Temperature',
@@ -55,6 +58,9 @@ export const strings = {
     notFound: (room: string) => `Room ${room} not found.`,
     mixedGym: 'A route cannot mix the gym with the rest of the building.',
     print: 'Print route',
+    // The route sheet's arrows in the phone layout (spec model3d/phone-layout)
+    collapseSheet: 'Hide route steps',
+    expandSheet: 'Show route steps',
   },
   routePrint: {
     title: (room: string) => `Route to ${room}`,
@@ -62,6 +68,7 @@ export const strings = {
     arrival: (room: string) => `Arrive at ${room}.`,
   },
   routeMarker: {
+    start: 'Start (entrance)',
     turnLeft: '↰ Left',
     turnRight: '↱ Right',
     stairsUp: (floor: string) => `⬆ Stairs to ${floor}`,

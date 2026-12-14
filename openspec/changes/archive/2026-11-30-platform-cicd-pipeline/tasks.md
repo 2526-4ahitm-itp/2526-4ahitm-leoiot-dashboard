@@ -63,7 +63,7 @@ Tasks marked **(human, vm23)** need a shell on the host as `solmqadmin`; tasks m
 
 ## 9. End-to-end check
 
-- [ ] 9.1 Ship one trivial visible change the whole way: feature branch → pull request → `main` → promotion pull request → automatic deploy; verify the change is visible on https://vm23.htl-leonding.ac.at and the `production` environment shows the new commit
+- [x] 9.1 Ship one trivial visible change the whole way: feature branch → pull request → `main` → promotion pull request → automatic deploy; verify the change is visible on https://vm23.htl-leonding.ac.at and the `production` environment shows the new commit — done 2026-11-30: every change since October has shipped this way; the latest, promotion #213, deployed 2cc742a with the "Deploy to vm23" run green and the `production` environment showing that commit
 - [x] 9.2 ~~Confirm with all five team members that a direct push to `main` is rejected for them and that they have run one pull request through the flow~~ — dropped 2026-10-20 by the project lead: 7.2/7.3 proved that the rulesets reject a direct push, and the team has worked through pull requests since 2026-10-19
 
 ## Workflow follow-up

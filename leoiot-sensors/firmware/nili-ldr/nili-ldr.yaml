@@ -3,6 +3,9 @@ substitutions:
 
 esphome:
   name: ${name}
+  # The buffer and message format of the readings topic (nili3/readings), see below.
+  includes:
+    - readings.h
   # platform: ESP32
   # board: featheresp32
   # platformio_options:
@@ -38,6 +41,13 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   reboot_timeout: 0s
+  # The ESP32's Wi-Fi power saving (modem sleep) made the link lose about a fifth of all packets
+  # with 35-200 ms delays, and the broker dropped the box every 30 s. The box is mains powered.
+  power_save_mode: none
+  # ESPHome scans for a better access point five minutes after every connect (up to three times).
+  # The box never moves, and on 2026-11-24 it stopped answering about 20 s after such a scan and
+  # restarted. Keep it on the access point it found.
+  post_connect_roaming: false
   ap:
     ssid: ${name}
     password: !secret ap_password
@@ -46,14 +56,97 @@ web_server:
   port: 80
 
 mqtt:
+  id: mqtt_client
   broker: !secret mqtt_broker
   port: !secret mqtt_port
   username: !secret mqtt_user
   password: !secret mqtt_password
   client_id: "nili3_usb"
   discovery: false
+  # A short stall must not end the session (the default is 15 s).
+  keepalive: 60s
+  # Start a new session on every connect. With a kept session (ESPHome's default) the broker carried
+  # old subscriptions and unacknowledged messages over from one connection to the next and logged
+  # "exceeded its receive-maximum quota" after each reconnect. ESPHome subscribes again on connect.
+  clean_session: true
+  # Hand every message to the MQTT task instead of sending it from the main loop, so that a stalled
+  # connection cannot block the sensors and trip the watchdog.
+  idf_send_async: true
+  # Only warnings and errors go to the broker; the debug log of every reading stays on the serial
+  # port and the web server.
+  log_topic:
+    topic: nili3/debug
+    level: WARN
+  # A connection found dead may have swallowed the readings handed to it in its last minute or two
+  # (keepalive 60 s). Send those again after the reconnect; the collector stores a duplicate once.
+  on_disconnect:
+    then:
+      - lambda: |-
+          auto now = id(sntp_time).now();
+          if (now.is_valid())
+            leoiot::readings.rewind(static_cast<uint32_t>(now.timestamp) - leoiot::RESEND_WINDOW_S);
+
+# The measurement time of the readings on nili3/readings. Until the first sync the readings carry
+# no time and are only sent live.
+time:
+  - platform: sntp
+    id: sntp_time
+
+# Readings topic (openspec/specs/sensors/box-firmware/): every 10 s one JSON reading with the
+# latest CO2, temperature and humidity and its measurement time, QoS 1, not retained. Readings with
+# a time are kept for 2 hours and sent oldest first at most 5 per second, so that a Wi-Fi dropout
+# leaves no gap in the history. The per-sensor state topics stay as they are.
+interval:
+  - interval: 10s
+    then:
+      - lambda: |-
+          const uint32_t ms = millis();
+          auto now = id(sntp_time).now();
+          leoiot::Reading r{now.is_valid() ? static_cast<uint32_t>(now.timestamp) : 0u,
+                            leoiot::latest_co2.get(ms, leoiot::READING_MAX_AGE_MS),
+                            leoiot::latest_temperature.get(ms, leoiot::READING_MAX_AGE_MS),
+                            leoiot::latest_humidity.get(ms, leoiot::READING_MAX_AGE_MS)};
+          if (std::isnan(r.co2) && std::isnan(r.temperature) && std::isnan(r.humidity))
+            return;
+          if (r.t_s != 0) {
+            leoiot::readings.push(r);
+            return;
+          }
+          char buf[96];
+          size_t n = leoiot::format_reading(buf, sizeof(buf), r, false);
+          if (n > 0 && id(mqtt_client).is_connected())
+            id(mqtt_client).publish("${name}/readings", buf, n, 1, false);
+  - interval: 200ms
+    then:
+      - lambda: |-
+          static bool backlog = false;
+          const size_t unsent = leoiot::readings.unsent();
+          if (unsent == 0 || !id(mqtt_client).is_connected())
+            return;
+          if (unsent > 1 && !backlog) {
+            ESP_LOGI("readings", "Sending %u kept readings", static_cast<unsigned>(unsent));
+            backlog = true;
+          }
+          char buf[96];
+          size_t n = leoiot::format_reading(buf, sizeof(buf), leoiot::readings.next(), true);
+          if (n == 0 || id(mqtt_client).publish("${name}/readings", buf, n, 1, false))
+            leoiot::readings.mark_sent();
+          if (backlog && leoiot::readings.unsent() == 0) {
+            ESP_LOGI("readings", "Kept readings sent");
+            backlog = false;
+          }
 
 captive_portal:
+
+# Reports why the box last restarted (retained on nili3/sensor/nili3_reset_reason/state) and
+# its free memory, so that a restart can be explained from the broker alone.
+debug:
+  update_interval: 60s
+
+text_sensor:
+  - platform: debug
+    reset_reason:
+      name: ${name}_Reset_Reason
 
 # esp32_ble_tracker:
 # bluetooth_proxy:
@@ -77,6 +170,16 @@ uart:
   baud_rate: 9600
 
 sensor:
+  - platform: uptime
+    name: ${name}_Uptime
+    update_interval: 60s
+
+  - platform: debug
+    free:
+      name: ${name}_Heap_Free
+    block:
+      name: ${name}_Heap_Max_Block
+
   - platform: wifi_signal
     name: ${name}_WiFi_Signal
     update_interval: 60s      
@@ -92,12 +195,16 @@ sensor:
       accuracy_decimals: 1
       filters:
         - lambda: return x-6;
+      on_value:
+        - lambda: leoiot::latest_temperature.set(x, millis());
     pressure:
       name: ${name}_Pressure
       id: pressure
     humidity:
       name: ${name}_Humidity
       id: humidity
+      on_value:
+        - lambda: leoiot::latest_humidity.set(x, millis());
 
   - platform: adc
     pin: GPIO32
@@ -128,6 +235,7 @@ sensor:
 
       on_value:
         then:
+          - lambda: leoiot::latest_co2.set(x, millis());
           - logger.log:
               format: "MHZ19 reports co2 value %.1f"
               args: [ 'id(co2).state' ]     

@@ -7,7 +7,7 @@ New 3D building model and navigation.
 | **Owning team** | 3D-Modell — Paul Kreinecker, Jonas Leitner |
 | **Status** | In development: `model3d-building-explorer` |
 | **Spec group** | `openspec/specs/model3d/` (changes are named `model3d-…`) |
-| **Address** | `/3d/` (container on `127.0.0.1:8091`) |
+| **Address** | `/3d/` (container on `127.0.0.1:8091`); MCP server for AI assistants at `/3d/mcp` |
 
 ## Dependency rule
 
@@ -23,10 +23,11 @@ One exception, decided by the team: the glTF models in `explorer/models/` were c
 
 ```
 leoiot-3d/
-├── compose.yaml          deploy unit: the explorer on 127.0.0.1:8091
+├── compose.yaml          deploy unit: the explorer on 127.0.0.1:8091, the MCP server beside it
 ├── compose.dev.yaml      local test stack, never deployed
 ├── dev/                  configuration of the local test stack
 ├── temporary-simulator/  TEMPORARY stopgap for room-climate data, delete it later
+├── mcp/                  MCP server for AI assistants (Node, TypeScript), uses explorer/src/core and src/nav
 └── explorer/             the 3D building explorer (Vite, TypeScript, three.js, mqtt.js)
     ├── models/           the building models (glTF)
     ├── scripts/          dev tools, e.g. generate-room-positions.mjs (see Navigation below)
@@ -54,7 +55,26 @@ cd explorer
 node scripts/generate-room-positions.mjs
 ```
 
+`/3d/?navigate=<room id>` starts navigation to that room once the models have loaded, as "Go" would; it wins over `?room=`, and an unknown room opens the search with "Room not found." (`addressAction` in `src/core/roomAddress.ts`). The MCP server's route answers link there.
+
 Known gap, inherited from legacy: `T12` in the gym never reaches its own door — it's the one gym room legacy's own logic never names in any of its per-intersection rules, so the walk runs out of places to go. `tests/nav-graph.test.ts` and `tests/route.test.ts` cover the data and the pathfinder.
+
+## AI assistants (MCP)
+
+`mcp/` is a read-only [Model Context Protocol](https://modelcontextprotocol.io) server (spec `model3d/ai-connector`, change `model3d-ai-connector`). Added to an assistant as a custom MCP server (connector) with the address `https://vm23.htl-leonding.ac.at/3d/mcp` and no authentication, it answers questions about the rooms with four tools:
+
+| Tool | Answers |
+|---|---|
+| `search_rooms` | room ids containing a text, with floor and link |
+| `room_climate` | one room's CO₂ (with status), temperature, measuring time, whether outdated, link |
+| `rooms_climate` | rooms by CO₂ or temperature, optionally above/below a value, highest or lowest first |
+| `route_to` | the route from the entrance as steps floor by floor, and a link that starts it in the explorer (`/3d/?navigate=<room>`) |
+
+It imports the explorer's own rules (`explorer/src/core`, `src/nav`, `src/ui/strings.ts`) through the `file:../explorer` dependency, so an answer never contradicts the view; `tests/rooms.test.ts` also fails if one of those modules starts needing a browser. It reads live data like the explorer, from the public `/mqtt` without credentials (`MCP_MQTT_URL`), and builds its links from `MCP_PUBLIC_BASE`. It is stateless (Streamable HTTP, JSON answers, no session).
+
+On vm23 the container shares the explorer's network namespace (`network_mode: "service:explorer"`); the explorer's nginx forwards `/3d/mcp` to `127.0.0.1:8095` with a rate limit in total, 600 requests a minute (429 above it; per client address once the host proxy passes the address on) and a 64 KiB body limit. The container reaches `/mqtt` through the host's own public name, which `extra_hosts` on `explorer` points at the Docker host gateway, because vm23 does not route a container's traffic to its own public address (hairpin). If the `mcp` container is down, only `/3d/mcp` answers 502. Start or rebuild the two together (`docker compose up -d`, as the deployment does): recreating `explorer` alone leaves `mcp` in the old container's network namespace, and `/3d/mcp` answers 502 until `mcp` is recreated too. `GET /3d/mcp/healthz` answers `ok` and whether the broker connection is up.
+
+Which assistants and plans can add a custom MCP server is checked in task 7 of the change and noted here.
 
 ## Develop and test
 
@@ -79,7 +99,9 @@ npm run dev
 
 To watch the real broker on vm23 instead (read-only), start the dev server with `EXPLORER_MQTT_TARGET=wss://vm23.htl-leonding.ac.at npm run dev`.
 
-**Production-like test**: the real explorer image behind a proxy that behaves like vm23 (`/3d/` and `/mqtt` on one host), at <http://localhost:8000/3d/>:
+The MCP server the same way (in `mcp/`): `npm ci && npm test && npm run build`. `npm run dev` bundles and starts it on <http://127.0.0.1:8095/3d/mcp>, reading the development broker (`MCP_MQTT_URL`, default `ws://localhost:9001`).
+
+**Production-like test**: the real explorer and MCP images behind a proxy that behaves like vm23 (`/3d/`, `/3d/mcp` and `/mqtt` on one host), at <http://localhost:8000/3d/>:
 
 ```bash
 docker compose -f compose.dev.yaml up -d --build
@@ -95,6 +117,15 @@ npm run dev:publish -- --clear   # remove what it published
 ```
 
 The fixed set covers every floor and the gym: CO₂ at the FR-07 limits (599/600, 1200/1201 ppm), rooms with CO₂ or temperature only, two stale rooms (`154`, `E581`) and rooms without any message (for example `106`, `U08`).
+
+**Try the MCP server** with the MCP Inspector against the running stack (or `npm run dev` in `mcp/`, then use port 8095):
+
+```bash
+npx @modelcontextprotocol/inspector                       # web UI; transport "Streamable HTTP", URL http://localhost:8000/3d/mcp
+npx @modelcontextprotocol/inspector --cli http://localhost:8000/3d/mcp --transport http --method tools/list
+npx @modelcontextprotocol/inspector --cli http://localhost:8000/3d/mcp --transport http \
+  --method tools/call --tool-name route_to --tool-arg room=203
+```
 
 **Stop the stack**: `docker compose -f compose.dev.yaml down`.
 

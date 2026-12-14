@@ -10,6 +10,7 @@ import {
   LineBasicMaterial,
   LineCurve3,
   LineSegments,
+  type Material,
   Mesh,
   MeshBasicMaterial,
   type MeshStandardMaterial,
@@ -27,12 +28,15 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import type { FloorId } from '../core/rooms';
+import { floorOf, type FloorId } from '../core/rooms';
 import { floorOfNode, roomOf } from './names';
 import type { WorldPoint } from '../nav/route';
+import { isPhone } from '../ui/phone';
 
 // Start camera relative to the centre of the whole building (legacy: (100, 80, 100))
 const START_OFFSET = new Vector3(100, 80, 100);
+// The phone layout starts closer, so the building appears larger on a small screen (spec model3d/building-viewer)
+const PHONE_START_SCALE = 0.75;
 // A pointer that moved further than this between down and up was a drag, not a click
 const CLICK_TOLERANCE_PX = 5;
 // Lifts the drawn route clear of the floor slab it's drawn on, to avoid z-fighting.
@@ -54,6 +58,25 @@ const SAME_SURFACE = 0.5;
 const PRINT_HEIGHT = 1000;
 // Extra room framed around the route, as a fraction of its size, so it doesn't touch the picture's edge.
 const PRINT_MARGIN = 1.2;
+// On a change between floors, the floors above the lower view float away upwards
+// or float in from above, so the change is clearly seen (spec model3d/building-viewer).
+const FLOAT_DURATION_MS = 500;
+const FLOAT_RISE = 60;
+// The level of each floor's node group in the model files, from the bottom up, the
+// same order as the views' levels in app.ts; the roof (ceiling_floor) only in the whole building
+const GROUP_LEVEL: Record<string, number> = { basement: 0, cellar: 0, ground_floor: 1, first_floor: 2, second_floor: 3, ceiling_floor: 4 };
+const ROOM_FLOOR_LEVEL: Record<string, number> = { U: 0, E: 1, '1': 2, '2': 3 };
+
+/** The level of the floor a mesh belongs to: its floor group's, or its room's floor; null if neither is known. */
+function levelOf(mesh: Object3D): number | null {
+  for (let o: Object3D | null = mesh; o; o = o.parent) {
+    const name = o.userData.name;
+    if (typeof name === 'string' && name in GROUP_LEVEL) return GROUP_LEVEL[name];
+  }
+  const room = roomOf(mesh);
+  const floor = room === null ? null : floorOf(room);
+  return floor !== null && floor in ROOM_FLOOR_LEVEL ? ROOM_FLOOR_LEVEL[floor] : null;
+}
 // The smallest size framed, so a short route still keeps some surroundings instead of filling the picture.
 const PRINT_MIN_SIZE = 40;
 // Wall/structure edges are flattened fills too, so they're drawn back in as lines — the printed plan's wall lines.
@@ -73,6 +96,11 @@ function easeOutCubic(t: number): number {
   return 1 - (1 - t) ** 3;
 }
 
+/** Whether two runs are the same points in the same order — by each point's own identity, not the (possibly freshly built) array holding them, since `onScreenRoute`/`visibleRuns` return a new array every render even when nothing actually changed. */
+function sameRun(a: readonly WorldPoint[], b: readonly WorldPoint[]): boolean {
+  return a.length === b.length && a.every((p, i) => p === b[i]);
+}
+
 export interface Label {
   position: Vector3;
   element: HTMLElement;
@@ -81,6 +109,25 @@ export interface Label {
 export interface RouteMarkerDot {
   position: Vector3;
   colour: string;
+  /** Bigger than a marker for the route's start; a marker's size if left out. */
+  radius?: number;
+}
+
+interface Floating {
+  /** The model that moves: the higher one, showing only its floors above the lower one. */
+  readonly mover: Object3D;
+  /** Going up: the model shown before, kept as the floors beneath until the arriving ones have landed. */
+  readonly base: Object3D | null;
+  readonly down: boolean;
+  /** Meshes given a copy of a shared material, with the original to put back. */
+  readonly swapped: Map<Mesh, Mesh['material']>;
+  /** Parts of the mover hidden while it moves. */
+  readonly hidden: Object3D[];
+  /** Going up: the top of the floors already shown; route parts above it wait for the landing. */
+  readonly baseTop: number;
+  readonly faded: { mat: Material; opacity: number; transparent: boolean }[];
+  readonly startY: number;
+  readonly start: number;
 }
 
 /** A room's id and its centre in world space, printed as a code over the room on the floor plan. */
@@ -117,6 +164,8 @@ export class Viewer {
   // confirming arrival left between them.
   private routeRuns: readonly (readonly WorldPoint[])[] = [];
   private growing: Growing | null = null;
+  private floating: Floating | null = null;
+  private currentLevel: number | null = null;
   private routeMarkers: Mesh[] = [];
 
   /** Called with the room id of a clicked room, or null for a click elsewhere. */
@@ -153,6 +202,7 @@ export class Viewer {
     this.renderer.setAnimationLoop(() => {
       this.controls.update();
       this.updateGrow();
+      this.updateFloat();
       this.renderer.render(this.scene, this.camera);
       this.labelRenderer.render(this.scene, this.camera);
     });
@@ -164,17 +214,100 @@ export class Viewer {
     this.resetCamera();
   }
 
+  /** Back to the start camera: after loading and on Reset View; rotating a phone does not call it. */
   resetCamera(): void {
-    this.camera.position.copy(this.startTarget).add(START_OFFSET);
+    const offset = START_OFFSET.clone().multiplyScalar(isPhone() ? PHONE_START_SCALE : 1);
+    this.camera.position.copy(this.startTarget).add(offset);
     this.controls.target.copy(this.startTarget);
     this.controls.update();
   }
 
-  show(root: Object3D): void {
+  /**
+   * Shows `root`. `level` orders the views from the bottom up (null: not part
+   * of that order, e.g. the gym); between two ordered views the explorer
+   * animates the change (spec model3d/building-viewer).
+   */
+  show(root: Object3D, level: number | null = null): void {
     if (this.current === root) return;
-    if (this.current) this.scene.remove(this.current);
+    // A change still running finishes at once
+    this.endFloat();
+    const previous = this.current;
+    const previousLevel = this.currentLevel;
     this.scene.add(root);
     this.current = root;
+    this.currentLevel = level;
+    if (!previous) return;
+    const animate =
+      level !== null && previousLevel !== null && level !== previousLevel && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (animate) this.startFloat(root, previous, level, previousLevel);
+    else this.scene.remove(previous);
+  }
+
+  /**
+   * Animates the floors of the higher of two models that the
+   * lower one does not have. Going down, they float up and fade out of
+   * `previous` over `root`; going up, they float down and fade in onto
+   * `previous`, which stays as the floors beneath until they have landed.
+   * The other parts of the moving model are hidden meanwhile, since the
+   * model that stays shows them.
+   */
+  private startFloat(root: Object3D, previous: Object3D, level: number, previousLevel: number): void {
+    const down = level < previousLevel;
+    const mover = down ? previous : root;
+    const lowerLevel = Math.min(level, previousLevel);
+    const swapped = new Map<Mesh, Mesh['material']>();
+    const hidden: Object3D[] = [];
+    const faded: { mat: Material; opacity: number; transparent: boolean }[] = [];
+    mover.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh || !mesh.visible) return;
+      const meshLevel = levelOf(mesh);
+      if (meshLevel === null || meshLevel <= lowerLevel) {
+        mesh.visible = false;
+        hidden.push(mesh);
+        return;
+      }
+      // Glass, metal and walls share one material across all models: fade a copy. A room part has its own.
+      if (roomOf(mesh) === null) {
+        swapped.set(mesh, mesh.material);
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => m.clone()) : mesh.material.clone();
+      }
+      for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        faded.push({ mat, opacity: mat.opacity, transparent: mat.transparent });
+        mat.transparent = true;
+      }
+    });
+    // Going up: what lies above the floors already shown arrives with the floor, the route on it after it
+    const baseTop = down ? Infinity : new Box3().setFromObject(previous).max.y;
+    this.floating = { mover, base: down ? null : previous, down, swapped, hidden, faded, baseTop, startY: mover.position.y, start: performance.now() };
+    this.updateFloat();
+  }
+
+  private updateFloat(): void {
+    if (!this.floating) return;
+    const { mover, down, faded, startY, start } = this.floating;
+    const t = Math.min(1, (performance.now() - start) / FLOAT_DURATION_MS);
+    // Going down they linger a moment, then speed away; going up they arrive fast and settle
+    const away = down ? t * t : (1 - t) * (1 - t);
+    mover.position.y = startY + FLOAT_RISE * away;
+    for (const { mat, opacity } of faded) mat.opacity = opacity * (1 - away);
+    if (t >= 1) this.endFloat();
+  }
+
+  /** Ends the animation at once: removes what was left behind and restores the moved model. */
+  private endFloat(): void {
+    if (!this.floating) return;
+    const { mover, base, swapped, hidden, faded, startY } = this.floating;
+    this.floating = null;
+    if (mover !== this.current) this.scene.remove(mover);
+    if (base && base !== this.current) this.scene.remove(base);
+    mover.position.y = startY;
+    for (const o of hidden) o.visible = true;
+    for (const f of faded) Object.assign(f.mat, { opacity: f.opacity, transparent: f.transparent });
+    for (const [mesh, original] of swapped) {
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.dispose();
+      mesh.material = original;
+    }
   }
 
   setLabels(labels: Label[]): void {
@@ -203,17 +336,20 @@ export class Viewer {
    */
   showRoute(runs: readonly (readonly WorldPoint[])[]): void {
     const previous = this.routeRuns;
+    // Unchanged (a re-render for new readings): keep it as drawn, so a running grow or a held arriving part is not cut short
+    if (runs.length === previous.length && previous.every((run, i) => sameRun(run, runs[i]))) return;
     const oldLast = previous[previous.length - 1];
     const newLast = runs[runs.length - 1];
     const isGrowth =
       previous.length > 0 &&
       runs.length === previous.length &&
-      previous.slice(0, -1).every((run, i) => run === runs[i]) &&
+      previous.slice(0, -1).every((run, i) => sameRun(run, runs[i])) &&
       newLast.length > oldLast.length &&
       oldLast.every((p, i) => p === newLast[i]);
     this.routeRuns = runs;
     if (isGrowth) this.startGrow(oldLast, newLast);
     else this.rebuildRoute(runs);
+    this.holdArrivingRoute();
   }
 
   /** Removes every segment drawn by {@link showRoute}, if any, and any markers drawn by {@link setRouteMarkers}. */
@@ -236,6 +372,20 @@ export class Viewer {
       this.scene.add(mesh);
       return mesh;
     });
+    this.holdArrivingRoute();
+  }
+
+  /** Going up a floor: hides the route parts and markers on the arriving floors until they have landed. */
+  private holdArrivingRoute(): void {
+    const f = this.floating;
+    if (!f || f.down) return;
+    for (const mesh of [...this.segments, ...this.routeMarkers]) {
+      if (mesh === this.growing?.mesh || !mesh.visible) continue;
+      if (new Box3().setFromObject(mesh).min.y > f.baseTop) {
+        mesh.visible = false;
+        f.hidden.push(mesh);
+      }
+    }
   }
 
   /**
@@ -259,6 +409,8 @@ export class Viewer {
     rooms: readonly RoomLabel[],
     markerLabels: readonly RoomLabel[],
   ): string {
+    // A floor still floating must not end up in the picture
+    this.endFloat();
     const live = [...this.segments, ...this.routeMarkers].filter((m) => m.visible);
     for (const m of live) m.visible = false;
     const shown = this.current;
@@ -401,8 +553,8 @@ export class Viewer {
     }
   }
 
-  private buildMarker({ position, colour }: RouteMarkerDot): Mesh {
-    const mesh = new Mesh(new SphereGeometry(ROUTE_MARKER_RADIUS, 16, 16), new MeshBasicMaterial({ color: colour }));
+  private buildMarker({ position, colour, radius = ROUTE_MARKER_RADIUS }: RouteMarkerDot): Mesh {
+    const mesh = new Mesh(new SphereGeometry(radius, 16, 16), new MeshBasicMaterial({ color: colour }));
     mesh.position.copy(position);
     return mesh;
   }
@@ -456,7 +608,9 @@ export class Viewer {
     mesh.geometry.setDrawRange(0, 0);
     this.scene.add(mesh);
     this.segments.push(mesh);
-    this.growing = { mesh, totalIndexCount, start: performance.now() };
+    // Going up a floor, the route grows on only once the arriving floor has landed
+    const arriving = this.floating && !this.floating.down ? this.floating : null;
+    this.growing = { mesh, totalIndexCount, start: arriving ? arriving.start + FLOAT_DURATION_MS : performance.now() };
   }
 
   /** Snaps an in-flight reveal to fully drawn and stops animating it, so starting another grow (or clearing the route) leaves it exactly as it is instead of cutting it off mid-way. */
@@ -469,7 +623,8 @@ export class Viewer {
   private updateGrow(): void {
     if (!this.growing) return;
     const { mesh, totalIndexCount, start } = this.growing;
-    const t = Math.min(1, (performance.now() - start) / ROUTE_GROW_DURATION_MS);
+    // Not before its start, which may lie ahead (a floor still arriving)
+    const t = Math.max(0, Math.min(1, (performance.now() - start) / ROUTE_GROW_DURATION_MS));
     // Reveal whole rings' worth of triangles (6 indices each), matching how buildTube indexes the tube.
     const revealedIndexCount = Math.round((totalIndexCount / 6) * easeOutCubic(t)) * 6;
     mesh.geometry.setDrawRange(0, revealedIndexCount);

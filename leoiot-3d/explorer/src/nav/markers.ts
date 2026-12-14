@@ -126,8 +126,11 @@ export function routeMarkers(points: readonly RoutePoint[], stops: readonly stri
 }
 
 // A categorical palette distinct from the route's own colour (`#2ecc71` in
-// `scene/viewer.ts`), cycled by position along the route.
-const MARKER_COLOURS = ['#3498db', '#e67e22', '#9b59b6', '#e74c3c', '#1abc9c', '#f1c40f', '#e84393', '#74b9ff'];
+// `scene/viewer.ts`) and from the start's red, cycled by position along the route.
+const MARKER_COLOURS = ['#3498db', '#e67e22', '#9b59b6', '#a29bfe', '#1abc9c', '#f1c40f', '#e84393', '#74b9ff'];
+
+/** The route's start, a bigger dot in a red no marker uses (spec model3d/room-navigation). */
+export const START_COLOUR = '#e74c3c';
 
 /** The colour a marker is drawn in, stable for a given position along the route. */
 export function markerColour(index: number): string {

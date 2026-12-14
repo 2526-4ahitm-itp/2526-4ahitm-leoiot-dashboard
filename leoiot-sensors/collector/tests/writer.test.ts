@@ -119,6 +119,20 @@ describe('The collector recovers by itself (database)', () => {
     expect(buffer.size()).toBe(0);
   });
 
+  it('measures the limit from receipt, not from the point time: a backlog measured 90 minutes ago is kept', async () => {
+    const { fake, buffer, clock, lines } = await setup(3_600_000);
+    fake.setStatus(500);
+    const old = (i: number) => ({ line: `room_climate,device=d,room=1,source=sensor co2=${i} ${clock.t - 90 * 60_000}000000`, receivedMs: clock.t });
+    for (let i = 0; i < 3; i++) buffer.add(old(i));
+    clock.t += 30 * 60_000;
+    await buffer.flush();
+    expect(buffer.size()).toBe(3);
+    expect(lines.some((l) => l.startsWith('Dropped'))).toBe(false);
+    clock.t += 31 * 60_000;
+    await buffer.flush();
+    expect(buffer.size()).toBe(0);
+  });
+
   it('drops the oldest readings beyond one hour and logs how many', async () => {
     const { fake, buffer, clock, point, lines } = await setup(3_600_000);
     fake.setStatus(500);

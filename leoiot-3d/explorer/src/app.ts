@@ -6,13 +6,14 @@ import { cell, HEATMAP_FLOORS, heatmapRooms, type HeatmapKind } from './core/hea
 import { resolveRoom } from './core/roomAddress';
 import { FLOOR_ORDER, floorOf, type FloorId } from './core/rooms';
 import type { RoomStore } from './core/store';
-import { markerColour, routeMarkers, type RouteMarker } from './nav/markers';
+import { markerColour, routeMarkers, START_COLOUR, type RouteMarker } from './nav/markers';
 import { isFloorVisible, knownRooms, routeFloorRuns, routeFloors, routeSegments, routeTo, type RoutePoint } from './nav/route';
 import { HIGHLIGHT_COLOUR, ROOM_BASE_COLOUR } from './scene/materials';
 import type { Model, ViewId } from './scene/models';
 import type { Label, RoomLabel, RouteMarkerDot, Viewer } from './scene/viewer';
 import type { Controls } from './ui/controls';
 import { el } from './ui/dom';
+import { watchPhone } from './ui/phone';
 import type { Navigation } from './ui/navigation';
 import { InfoPanel, statusBadge } from './ui/panel';
 import type { HeatmapLegend } from './ui/heatmapLegend';
@@ -24,10 +25,16 @@ import { type MeshStandardMaterial, Vector3 } from 'three';
 
 // Lifts a route marker's dot clear of the drawn route tube (radius 0.25), so it sits just above it.
 const MARKER_Y_OFFSET = 0.4;
+// The start's dot, three times a marker's size, so where the route begins is clear at a glance
+const START_RADIUS = 0.9;
 
 function heatmapAllowed(view: ViewId): view is FloorId {
   return (HEATMAP_FLOORS as readonly string[]).includes(view);
 }
+
+// The views from the bottom up, for the floor change animation; the gym is
+// not part of it (spec model3d/building-viewer)
+const VIEW_LEVEL: Record<ViewId, number | null> = { U: 0, E: 1, '1': 2, '2': 3, full: 4, T: null };
 
 export class App {
   private view: ViewId = 'full';
@@ -51,6 +58,10 @@ export class App {
   private revealedSegments = 0;
   // Which room the watermark shows when both exist: the one the user acted on last
   private watermarkPrefers: 'selected' | 'destination' = 'selected';
+  // Phone layout (spec model3d/phone-layout). Everything below lives here, not in the DOM, so rotating keeps it.
+  private phone: boolean;
+  // The route list: collapsed on every new route, so the route is seen first; toggled by its arrows
+  private routeSheetOpen = false;
 
   /** The route's last stop — what every single-destination-era requirement means by "the destination" — or null without an active route. */
   private get destination(): string | null {
@@ -81,6 +92,14 @@ export class App {
     navigation.onNextStep = () => this.nextStep();
     navigation.onPreviousStep = () => this.previousStep();
     routeLegend.onPrint = () => window.print();
+    routeLegend.onToggle = () => {
+      this.routeSheetOpen = !this.routeSheetOpen;
+      this.render();
+    };
+    this.phone = watchPhone((phone) => {
+      this.phone = phone;
+      this.render();
+    });
     // Also covers the browser's own print command, not only the button
     window.addEventListener('beforeprint', () => this.routePrint.update(this.printSheet()));
     window.addEventListener('keydown', (e) => this.handleKey(e));
@@ -145,8 +164,9 @@ export class App {
 
   select(room: string): void {
     this.heatmap = null;
-    // Picking a room that isn't one of the active route's stops ends the navigation (spec model3d/room-navigation)
-    if (this.stops.length > 0 && !this.stops.includes(room)) this.dropRoute();
+    // Picking a room that isn't one of the active route's stops ends the navigation (spec model3d/room-navigation);
+    // on a phone any of the stops too, so its panel never shares its place with the route list (spec model3d/phone-layout)
+    if (this.stops.length > 0 && (!this.stops.includes(room) || this.phone)) this.dropRoute();
     this.selected = room;
     this.watermarkPrefers = 'selected';
     this.render();
@@ -166,6 +186,18 @@ export class App {
     this.select(room);
   }
 
+  /**
+   * Starts navigation to the room the address names, as "Go" would (spec model3d/room-navigation).
+   * A room without a route leaves the start view; the search opens with it and says so.
+   */
+  navigateFromAddress(room: string): void {
+    if (!routeTo([room]).ok) {
+      this.navigation.reportNotFound(room);
+      return;
+    }
+    this.navigate([room]);
+  }
+
   deselect(): void {
     if (this.selected === null) return;
     this.selected = null;
@@ -181,6 +213,7 @@ export class App {
     }
     this.activeRoute = result.points;
     this.routeFloorSequence = routeFloors(result.points);
+    this.routeSheetOpen = false;
     this.stops = stops.map((room) => room.trim());
     this.revealedSegments = 1;
     this.watermarkPrefers = 'destination';
@@ -192,7 +225,9 @@ export class App {
     this.setView(this.routeFloorSequence[0]);
   }
 
+  /** The Clear control: ends the route and deselects its destination (spec model3d/room-navigation). */
   clearRoute(): void {
+    if (this.destination !== null && this.selected === this.destination) this.selected = null;
     this.dropRoute();
     this.render();
   }
@@ -385,7 +420,7 @@ export class App {
   private render(): void {
     const now = Date.now();
     const model = this.model(this.view);
-    this.viewer.show(model.root);
+    this.viewer.show(model.root, VIEW_LEVEL[this.view]);
     this.controls.update(this.view, this.heatmap, heatmapAllowed(this.view));
     this.heatmapLegend.show(this.heatmap);
 
@@ -408,9 +443,17 @@ export class App {
       const currentLeg = segments[this.revealedSegments - 1].leg;
       const runs = this.onScreenRoute(this.revealedRoute());
       this.viewer.showRoute(this.visibleRuns(runs, currentLeg));
+      // The 3D view always reveals the route floor by floor; on a phone the legend lists all of it
+      const start = this.activeRoute[0];
+      const startShown = isFloorVisible(start.floor, this.view);
       const visible = this.visibleRouteMarkers(runs);
-      this.viewer.setRouteMarkers(this.routeMarkerDots(visible));
-      this.routeLegend.update(this.routeLegendSections(visible), true);
+      this.viewer.setRouteMarkers([...(startShown ? [this.startDot(start)] : []), ...this.routeMarkerDots(visible)]);
+      // The legend lists the start like the markers: always on a phone, otherwise once its floor is shown
+      this.routeLegend.update(
+        this.routeLegendSections(this.phone ? this.visibleRouteMarkers(runs, true) : visible, this.phone || startShown ? start : null),
+        true,
+        this.phone && !this.routeSheetOpen,
+      );
       this.navigation.setNextStepAvailable(this.revealedSegments < segments.length);
       this.navigation.setPreviousStepAvailable(this.revealedSegments > 1);
     } else {
@@ -422,7 +465,9 @@ export class App {
     this.viewer.setLabels(labels);
     this.watermark.show(this.watermarkPrefers === 'selected' ? (this.selected ?? this.destination) : (this.destination ?? this.selected));
 
-    if (this.selected === null) this.panel.hide();
+    // On a phone navigating highlights the destination without its panel (spec model3d/phone-layout)
+    const destinationOnPhone = this.phone && this.activeRoute !== null && this.selected === this.destination;
+    if (this.selected === null || destinationOnPhone) this.panel.hide();
     else this.panel.show(this.selected, this.store.get(this.selected), now);
   }
 
@@ -438,14 +483,19 @@ export class App {
    * — `onScreenRoute` can repeat a point (the room/door stub, shown both
    * arriving and departing) or shift everything after it, so a position-based
    * key would drift out of sync with the one `this.activeRoute` was keyed by.
+   * `wholeRoute` (the phone layout's route list) skips the current-floor
+   * filter, listing every not-yet-superseded marker regardless of which
+   * floor is shown — `runs` has already dropped anything superseded, so
+   * this only ever widens which *floors'* markers are included, never which
+   * leg's.
    */
-  private visibleRouteMarkers(runs: readonly (readonly RoutePoint[])[]): { marker: RouteMarker; colour: string }[] {
+  private visibleRouteMarkers(runs: readonly (readonly RoutePoint[])[], wholeRoute = false): { marker: RouteMarker; colour: string }[] {
     if (!this.activeRoute) return [];
     const colours = new Map(routeMarkers(this.activeRoute, this.stops).map((marker, i) => [marker.point, markerColour(i)] as const));
     return runs
       .flatMap((run) => routeMarkers(run, this.stops))
       .map((marker) => ({ marker, colour: colours.get(marker.point)! }))
-      .filter(({ marker }) => isFloorVisible(marker.point.floor, this.view));
+      .filter(({ marker }) => wholeRoute || isFloorVisible(marker.point.floor, this.view));
   }
 
   /** Each visible marker's sphere position (lifted clear of the route tube) and colour, for {@link Viewer.setRouteMarkers}. */
@@ -456,9 +506,15 @@ export class App {
     }));
   }
 
-  /** Groups the given markers into one legend section per floor, top-to-bottom in the building's own order (same as the floor buttons), not the order the route visits them. */
-  private routeLegendSections(visible: { marker: RouteMarker; colour: string }[]): LegendSection[] {
+  /** The route's start as a bigger red dot (spec model3d/room-navigation). */
+  private startDot(start: RoutePoint): RouteMarkerDot {
+    return { position: new Vector3(start.x, start.y + MARKER_Y_OFFSET, start.z), colour: START_COLOUR, radius: START_RADIUS };
+  }
+
+  /** Groups the given markers into one legend section per floor, top-to-bottom in the building's own order (same as the floor buttons), not the order the route visits them; `start`, if given, comes first in its floor's section. */
+  private routeLegendSections(visible: { marker: RouteMarker; colour: string }[], start: RoutePoint | null = null): LegendSection[] {
     const byFloor = new Map<FloorId, { colour: string; text: string }[]>();
+    if (start) byFloor.set(start.floor, [{ colour: START_COLOUR, text: strings.routeMarker.start }]);
     for (const { marker, colour } of visible) {
       const entries = byFloor.get(marker.point.floor) ?? [];
       entries.push({ colour, text: this.markerText(marker) });
