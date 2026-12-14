@@ -70,7 +70,7 @@ On load, after the models are there, `main.ts` reads `navigate` from the address
 
 ## Risks / Trade-offs
 
-- [The MCP container reaches its own host's public name for `/mqtt` (hairpin)] → usually works when the address is on the host's interface; checked on the first deployment (task 6). Fallback: point `MCP_MQTT_URL` at the host gateway's WebSocket port, which needs the platform's agreement.
+- [The MCP container reaches its own host's public name for `/mqtt` (hairpin)] → it did **not** work on vm23 (first deployment, 2026-12-14: `connack timeout`, the name resolves to 192.88.24.123 and the connection hangs). Fixed without a platform change: `extra_hosts: vm23.htl-leonding.ac.at:host-gateway` on `explorer` (shared by `mcp` through its network namespace) points the name at the host's side of the Docker bridge, where the host nginx answers; the certificate still matches the name. Checked on vm23 with a throw-away container on the default bridge.
 - [Support for custom MCP servers differs between assistants and their plans] → the server follows the standard; task 7 tries Claude, ChatGPT and Gemini and notes in the README which product and plan can add it and how. Not promised beyond that.
 - [Public endpoint] → read-only tools, rate limit, small bodies, no secrets in the container.
 - [The limit is shared by all clients until the host passes the client address on] → one client flooding `/3d/mcp` makes the AI connector answer 429 for everyone for a short time; the page and the health check are not limited. Per-address limit later (D6).

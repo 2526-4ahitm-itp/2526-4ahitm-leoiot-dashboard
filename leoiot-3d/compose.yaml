@@ -9,6 +9,13 @@ services:
     # 172.18.0.0/16, which covers the IoT Wi-Fi (172.18.200.0/24) and cut the
     # sensor boxes off from the broker on 2026-11-02.
     network_mode: bridge
+    # The MCP server (service mcp, which shares this container's network) reads
+    # the public /mqtt of this very host. On vm23 the host's public address is
+    # not reachable from a container (hairpin, "connack timeout", 2026-12-14),
+    # so the name points at the host's side of the Docker bridge instead: the
+    # host nginx answers there, and TLS still matches the name.
+    extra_hosts:
+      - "vm23.htl-leonding.ac.at:host-gateway"
     ports:
       # Local only; the host nginx forwards /3d/ to this port. The browser
       # reaches the broker through the host's /mqtt, so no network is joined.
