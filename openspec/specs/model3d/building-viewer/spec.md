@@ -36,11 +36,19 @@ On opening, the explorer SHALL load all building models (the whole building, the
 - **THEN** the explorer shows an error message with a way to try again, and no endless loading screen
 
 ### Requirement: Start view shows the whole building
-After loading, the explorer SHALL show the whole school building, including the roof slab and without the gym, from a fixed start camera position.
+After loading, the explorer SHALL show the whole school building, including the roof slab and without the gym, from a fixed start camera position. In the phone layout (`model3d/phone-layout`) the start camera SHALL look at the same point from the same direction at three quarters of the distance, so the building appears larger; the same applies to Reset View there.
 
 #### Scenario: Start view
 - **WHEN** loading has finished
 - **THEN** the whole building is shown from the start camera position and no floor button is marked as selected
+
+#### Scenario: Start view on a phone
+- **WHEN** loading has finished in the phone layout
+- **THEN** the camera looks at the building's centre from the start direction at 75 % of the start distance
+
+#### Scenario: Reset View on a phone
+- **WHEN** the user presses Reset View in the phone layout
+- **THEN** the camera returns to the phone start position (75 % of the start distance)
 
 ### Requirement: Floor views show a floor with the floors beneath it
 The explorer SHALL offer always visible buttons for the views basement (`U`), ground floor (`E`), floor 1 (`1`) and floor 2 (`2`). Selecting a floor SHALL show that floor and every floor beneath it, and no floor above it. The selected view SHALL be marked.
@@ -104,16 +112,32 @@ In every view the user SHALL be able to rotate the camera around the building, z
 - **WHEN** the user drags with the primary mouse button
 - **THEN** the camera rotates around the building
 
-### Requirement: The layout does not break on small screens
-The explorer is designed for desktop screens. On a screen 360 px wide its controls SHALL stay visible and usable, and the page SHALL NOT scroll horizontally.
-
-#### Scenario: Phone width
-- **WHEN** the explorer is opened at 360 × 740 px
-- **THEN** all view buttons and the heatmap buttons are reachable without horizontal scrolling
-
 ### Requirement: The interface is in English, with all texts in one place
 The explorer SHALL show its interface in English. Every text it shows SHALL come from one place in the code, so that a second language can be added without searching the code for texts. German is not part of this capability yet.
 
 #### Scenario: Looking for a label
 - **WHEN** a developer wants to change the label "Reset View"
 - **THEN** they change it in the one module that holds all texts, and nowhere else
+
+### Requirement: Changing floors is animated
+When the shown view changes between two of the basement, the ground floor, Floor 1, Floor 2 and the whole building (in this order from the bottom up), only the floors of the higher view above the lower view SHALL move, each with its slab, walls, windows and room parts, within about half a second: choosing a lower view, they float upwards and fade out over the lower view; choosing a higher view, they float down from above and fade in onto the view shown before. The floors both views share SHALL stay still. The route of an active navigation on arriving floors SHALL be drawn only once they have landed. Changing to or from the gym SHALL NOT be animated, and when the user's system asks for reduced motion the view SHALL change at once. This applies on every screen size.
+
+#### Scenario: Going down a floor
+- **WHEN** Floor 2 is shown and the user chooses Floor 1
+- **THEN** Floor 1 and the floors beneath stay still, and Floor 2 floats up and fades out, gone after about half a second
+
+#### Scenario: Going up a floor
+- **WHEN** Floor 1 is shown and the user chooses Floor 2
+- **THEN** Floor 1 and the floors beneath stay still, Floor 2 floats down from above and fades in until it sits in place, and only then is the route drawn on Floor 2
+
+#### Scenario: Roof of the whole building
+- **WHEN** Floor 2 is shown and the user chooses the whole building
+- **THEN** only the roof floats down onto Floor 2
+
+#### Scenario: The gym
+- **WHEN** the user chooses the gym, or a floor while the gym is shown
+- **THEN** the view changes at once, without animation
+
+#### Scenario: Reduced motion
+- **WHEN** the system asks for reduced motion and the user chooses another floor
+- **THEN** the view changes at once, without animation
