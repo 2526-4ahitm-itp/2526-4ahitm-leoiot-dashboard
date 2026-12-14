@@ -19,3 +19,7 @@ The platform SHALL make the broker reachable for browsers as MQTT over WebSocket
 #### Scenario: Browser tries to publish
 - **WHEN** a connection without credentials publishes to any topic, including `leoiot/room-climate/105` or `co2/threshold/high`
 - **THEN** the broker does not deliver the message to any subscriber and does not change any retained message
+
+#### Scenario: Browser subscribes outside the room-climate topics
+- **WHEN** a connection without credentials subscribes to `#` or to a device topic
+- **THEN** it receives no message from outside `leoiot/room-climate/#`
