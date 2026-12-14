@@ -72,9 +72,26 @@ Known gap, inherited from legacy: `T12` in the gym never reaches its own door �
 
 It imports the explorer's own rules (`explorer/src/core`, `src/nav`, `src/ui/strings.ts`) through the `file:../explorer` dependency, so an answer never contradicts the view; `tests/rooms.test.ts` also fails if one of those modules starts needing a browser. It reads live data like the explorer, from the public `/mqtt` without credentials (`MCP_MQTT_URL`), and builds its links from `MCP_PUBLIC_BASE`. It is stateless (Streamable HTTP, JSON answers, no session).
 
-On vm23 the container shares the explorer's network namespace (`network_mode: "service:explorer"`); the explorer's nginx forwards `/3d/mcp` to `127.0.0.1:8095` with a rate limit in total, 600 requests a minute (429 above it; per client address once the host proxy passes the address on) and a 64 KiB body limit. The container reaches `/mqtt` through the host's own public name, which `extra_hosts` on `explorer` points at the Docker host gateway, because vm23 does not route a container's traffic to its own public address (hairpin). If the `mcp` container is down, only `/3d/mcp` answers 502. Start or rebuild the two together (`docker compose up -d`, as the deployment does): recreating `explorer` alone leaves `mcp` in the old container's network namespace, and `/3d/mcp` answers 502 until `mcp` is recreated too. `GET /3d/mcp/healthz` answers `ok` and whether the broker connection is up.
+On vm23 the container shares the explorer's network namespace (`network_mode: "service:explorer"`); the explorer's nginx forwards `/3d/mcp` to `127.0.0.1:8095` with a rate limit in total, 600 requests a minute (429 above it; per client address once the host proxy passes the address on, issue #232) and a 64 KiB body limit. The container reaches `/mqtt` through the host's own public name, which `extra_hosts` on `explorer` points at the Docker host gateway, because vm23 does not route a container's traffic to its own public address (hairpin). If the `mcp` container is down, only `/3d/mcp` answers 502. Start or rebuild the two together (`docker compose up -d`, as the deployment does): recreating `explorer` alone leaves `mcp` in the old container's network namespace, and `/3d/mcp` answers 502 until `mcp` is recreated too. `GET /3d/mcp/healthz` answers `ok` and whether the broker connection is up.
 
-Which assistants and plans can add a custom MCP server is checked in task 7 of the change and noted here.
+### Adding it to an assistant
+
+Every assistant connects from its vendor's cloud, so it reaches only the public address, never a local one. Add it with the URL `https://vm23.htl-leonding.ac.at/3d/mcp`, a name such as "LeoIoT 3D", and no authentication (no OAuth, no API key).
+
+| Assistant | Where | Plan / account tried | All four questions work | Checked |
+|---|---|---|---|---|
+| Claude (claude.ai, desktop app) | Settings → Plugins → add a custom connector | Pro | yes | 2026-12-14 |
+| ChatGPT (web) | Plugins → Add → Add custom MCP server | Free | yes | 2026-12-14 |
+| Gemini (web app) | switch on developer mode, then create a new custom app (MCP server) | Free (Austria) | yes | 2026-12-14 |
+
+Questions to try, one per tool:
+
+- "Which room numbers contain 20?" (`search_rooms`)
+- "How is the air in room 105?" (`room_climate`)
+- "Which rooms have CO₂ above 600 ppm?" (`rooms_climate`)
+- "How do I get to room 203?" (`route_to`; the answer's link starts the route in the explorer)
+
+Each answer should contain a link to `https://vm23.htl-leonding.ac.at/3d/…`. The step-by-step guide for users is the "AI assistants" page of the documentation site (`src/content/docs/en/docs/ai-assistants.md`). Vendors change menus and plans often: the table records what was tried on the date given, not a promise.
 
 ## Develop and test
 

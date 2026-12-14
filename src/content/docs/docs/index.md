@@ -21,5 +21,6 @@ Stand heute liefert eine echte Sensorbox Messwerte (Raum 105). Die übrigen Räu
 - [Projekt](./project/): Ausgangslage, Ziele, Anforderungen, Team, Meilensteine und Sprint-Reviews.
 - [Architektur](./architecture/): Datenpipeline, Dienste, Ports und Frontends.
 - [Schnittstellen](./interfaces/): MQTT-Topics, WebSocket der Bridge, InfluxDB-Abfragen, Grafana.
+- [KI-Assistenten](./ai-assistants/): den 3D-Explorer mit Claude, ChatGPT oder Gemini nutzen (MCP-Server).
 - [Einrichtung](./setup/): alter Stack und Hauptkiosk lokal mit Docker Compose starten, benötigte Dateien, Ports.
 - [Betrieb](./operations/): Deployment, Nginx-Routing, Backup und Restore, bekannte Einschränkungen.
