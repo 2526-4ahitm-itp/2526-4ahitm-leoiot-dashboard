@@ -1,0 +1,9 @@
+# Context is leoiot-3d/ (build-context); only what the Dockerfile copies.
+**
+!explorer/package.json
+!explorer/src/**
+!mcp/package.json
+!mcp/package-lock.json
+!mcp/tsconfig.json
+!mcp/scripts/**
+!mcp/src/**

@@ -20,6 +20,27 @@ services:
       start_period: 10s
       retries: 3
 
+  # MCP server for AI assistants at /3d/mcp (spec model3d/ai-connector). Shares
+  # the explorer's network namespace: the explorer's nginx reaches it at
+  # 127.0.0.1:8095, and no Compose network is created (see network_mode above).
+  # If it is down, only /3d/mcp fails; the 3D page is served on.
+  mcp:
+    build:
+      context: .
+      dockerfile: mcp/Dockerfile
+    restart: unless-stopped
+    network_mode: "service:explorer"
+    environment:
+      # The public, anonymous, read-only broker, as a browser reaches it
+      MCP_MQTT_URL: ${MCP_MQTT_URL:-wss://vm23.htl-leonding.ac.at/mqtt}
+      MCP_PUBLIC_BASE: ${MCP_PUBLIC_BASE:-https://vm23.htl-leonding.ac.at}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8095/3d/mcp/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
   # TEMPORARY stopgap, delete it when the sensors team publishes room climate
   # (temporary-simulator/README.md). Off unless leoiot-3d/.env on the host says
   # COMPOSE_PROFILES=temporary-simulator; the program names a missing variable.

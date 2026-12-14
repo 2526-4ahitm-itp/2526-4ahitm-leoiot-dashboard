@@ -66,8 +66,12 @@ Room ids, floors, routes, the CO₂ status and when a value counts as outdated S
 - **THEN** `room_climate` for `105` returns 850 ppm, "elevated"
 
 ### Requirement: The server limits its use
-The server SHALL limit the requests it accepts from one client address, so that it stays available; a client over the limit SHALL get an HTTP 429 answer. It SHALL answer a health check at `/3d/mcp/healthz`.
+The server SHALL limit the requests it accepts in total, so that it stays available and cannot burden the website; requests over the limit SHALL get an HTTP 429 answer. Request bodies over 64 KiB SHALL be refused. It SHALL answer a health check at `/3d/mcp/healthz`, which is not limited.
 
 #### Scenario: Too many requests
-- **WHEN** one address sends far more requests than the limit within a short time
-- **THEN** the requests over the limit are answered with 429, and other addresses are still served
+- **WHEN** clients send far more requests than the limit within a short time
+- **THEN** the requests over the limit are answered with 429, while the 3D explorer's page and `/3d/mcp/healthz` are still served
+
+#### Scenario: Too large a request
+- **WHEN** a client sends a request body over 64 KiB
+- **THEN** it is answered with 413 and not processed
