@@ -7,7 +7,7 @@ import { resolveRoom } from './core/roomAddress';
 import { FLOOR_ORDER, floorOf, type FloorId } from './core/rooms';
 import type { RoomStore } from './core/store';
 import { markerColour, routeMarkers, type RouteMarker } from './nav/markers';
-import { isFloorVisible, knownRooms, routeFloors, routeTo, visibleRoutePoints, type RoutePoint } from './nav/route';
+import { isFloorVisible, knownRooms, routeFloorRuns, routeFloors, routeSegments, routeTo, type RoutePoint } from './nav/route';
 import { HIGHLIGHT_COLOUR, ROOM_BASE_COLOUR } from './scene/materials';
 import type { Model, ViewId } from './scene/models';
 import type { Label, RoomLabel, RouteMarkerDot, Viewer } from './scene/viewer';
@@ -34,15 +34,28 @@ export class App {
   private heatmap: HeatmapKind | null = null;
   private selected: string | null = null;
   private scheduled = false;
-  // The route currently shown, if any, and the floors it crosses in order
-  // (e.g. ['E', '1', '2']) — used to start on the right floor, to reveal the
-  // route one floor at a time as the user moves up/down, and to drive "Next floor".
+  // The route currently shown, if any, and the floors the *whole* route
+  // crosses in order (e.g. ['E', '1', '2']) — used to start on the right
+  // floor and, independent of how much is revealed, by the printed sheet
+  // (spec "The active route can be printed": it covers the whole route).
   private activeRoute: RoutePoint[] | null = null;
   private routeFloorSequence: FloorId[] = [];
-  // The room the active route leads to
-  private destination: string | null = null;
+  // Every room the active route visits, in order; empty when no route is active. The last one is "the destination".
+  private stops: readonly string[] = [];
+  // How many of activeRoute's segments (see routeSegments — each one floor
+  // *or* leg change) are revealed, 1-based. The single sequence "step
+  // forward"/"step back" move through: a floor crossing and a stop
+  // confirmation are each just the next segment, not two different kinds of
+  // move (spec "A multi-floor route reveals one floor at a time",
+  // "Confirming arrival reveals the route's next leg").
+  private revealedSegments = 0;
   // Which room the watermark shows when both exist: the one the user acted on last
   private watermarkPrefers: 'selected' | 'destination' = 'selected';
+
+  /** The route's last stop — what every single-destination-era requirement means by "the destination" — or null without an active route. */
+  private get destination(): string | null {
+    return this.stops.length > 0 ? this.stops[this.stops.length - 1] : null;
+  }
 
   constructor(
     private readonly viewer: Viewer,
@@ -58,15 +71,15 @@ export class App {
   ) {
     viewer.onPick = (room) => (room === null ? this.deselect() : this.select(room));
     panel.onClose = () => this.deselect();
-    panel.onNavigate = (room) => this.navigate(room);
+    panel.onNavigate = (room) => this.navigate([room]);
     controls.onView = (v) => this.setView(v);
     controls.onReset = () => this.reset();
     controls.onHeatmap = (k) => this.toggleHeatmap(k);
     navigation.setRooms(knownRooms());
-    navigation.onNavigate = (room) => this.navigate(room);
+    navigation.onNavigate = (stops) => this.navigate(stops);
     navigation.onClear = () => this.clearRoute();
-    navigation.onNextFloor = () => this.nextFloor();
-    navigation.onPreviousFloor = () => this.previousFloor();
+    navigation.onNextStep = () => this.nextStep();
+    navigation.onPreviousStep = () => this.previousStep();
     routeLegend.onPrint = () => window.print();
     // Also covers the browser's own print command, not only the button
     window.addEventListener('beforeprint', () => this.routePrint.update(this.printSheet()));
@@ -132,8 +145,8 @@ export class App {
 
   select(room: string): void {
     this.heatmap = null;
-    // Picking another room than the destination ends the navigation (spec model3d/room-navigation)
-    if (this.destination !== null && room !== this.destination) this.dropRoute();
+    // Picking a room that isn't one of the active route's stops ends the navigation (spec model3d/room-navigation)
+    if (this.stops.length > 0 && !this.stops.includes(room)) this.dropRoute();
     this.selected = room;
     this.watermarkPrefers = 'selected';
     this.render();
@@ -159,22 +172,23 @@ export class App {
     this.render();
   }
 
-  /** Starts a navigation route to a room, from the floor the route itself starts on (spec model3d/room-navigation). */
-  navigate(room: string): void {
-    const result = routeTo(room);
+  /** Starts a navigation route visiting every one of `stops` in order, from the floor the route itself starts on (spec model3d/room-navigation). */
+  navigate(stops: readonly string[]): void {
+    const result = routeTo(stops);
     if (!result.ok) {
-      this.navigation.showError(strings.navigation.notFound);
+      this.navigation.showError(result.reason === 'unknown-room' ? strings.navigation.notFound(result.room) : strings.navigation.mixedGym);
       return;
     }
     this.activeRoute = result.points;
     this.routeFloorSequence = routeFloors(result.points);
-    this.destination = room.trim();
+    this.stops = stops.map((room) => room.trim());
+    this.revealedSegments = 1;
     this.watermarkPrefers = 'destination';
     // The destination becomes the selected room, replacing any other; like any selection it replaces a heatmap
     this.selected = this.destination;
     this.heatmap = null;
     // The search box names the destination however navigation started (search or "Navigate here")
-    this.navigation.setQuery(this.destination);
+    this.navigation.setQuery(this.destination!);
     this.setView(this.routeFloorSequence[0]);
   }
 
@@ -187,23 +201,175 @@ export class App {
     if (this.destination !== null) this.navigation.setQuery('');
     this.activeRoute = null;
     this.routeFloorSequence = [];
-    this.destination = null;
+    this.stops = [];
+    this.revealedSegments = 0;
   }
 
-  /** Advances to the next floor the active route crosses, revealing that floor's segment (spec model3d/room-navigation). */
-  nextFloor(): void {
+  /**
+   * Advances one segment (spec "A multi-floor route reveals one floor at a
+   * time", "Confirming arrival reveals the route's next leg") — a floor
+   * crossing, a confirmed arrival, or both at once, whichever the next
+   * segment actually is; there's no way to tell, or need to, from here. A
+   * segment with only one point on its own floor draws nothing there by
+   * itself (a tube needs two ends), so one that trivial is skipped straight
+   * through rather than stopping on a step that would show no change.
+   */
+  nextStep(): void {
     if (!this.activeRoute) return;
-    const index = (this.routeFloorSequence as readonly string[]).indexOf(this.view);
-    if (index === -1 || index >= this.routeFloorSequence.length - 1) return;
-    this.setView(this.routeFloorSequence[index + 1]);
+    const segments = routeSegments(this.activeRoute);
+    if (this.revealedSegments >= segments.length) return;
+    do this.revealedSegments++;
+    while (segments[this.revealedSegments - 1].count < 2 && this.revealedSegments < segments.length);
+    this.setView(segments[this.revealedSegments - 1].floor);
   }
 
-  /** Steps back to the floor the active route crosses before the one shown (spec model3d/room-navigation). */
-  previousFloor(): void {
+  /** Steps back one segment — the exact mirror of {@link nextStep}, including skipping a segment that would show no change on its own. */
+  previousStep(): void {
     if (!this.activeRoute) return;
-    const index = (this.routeFloorSequence as readonly string[]).indexOf(this.view);
-    if (index <= 0) return;
-    this.setView(this.routeFloorSequence[index - 1]);
+    if (this.revealedSegments <= 1) return;
+    const segments = routeSegments(this.activeRoute);
+    do this.revealedSegments--;
+    while (segments[this.revealedSegments - 1].count < 2 && this.revealedSegments > 1);
+    this.setView(segments[this.revealedSegments - 1].floor);
+  }
+
+  /**
+   * The portion of the active route up to and including the segment the
+   * user has most recently stepped to — plus one further point where there
+   * is one, so a stairs marker exactly at that boundary can still be found.
+   * `stairMarkers` (like `turnMarkers`) detects a marker by comparing a
+   * point to the *next* one; without this lookahead, the segment ending
+   * right where the floor changes would have no next point yet, and the
+   * stairs marker for a floor not revealed until the next step would be
+   * missing from the legend until then. The lookahead point itself is
+   * always filtered back out before it ever reaches the viewer — either by
+   * {@link onScreenRoute} (a different leg on the floor shown) or by the
+   * floor-stacking filter in `render()` (a floor not yet shown at all) — so
+   * it never draws anything or shows up as its own marker.
+   *
+   * Any segment right after the current one that's crossed at a single
+   * point without stopping (see `markers.ts`'s `landingFloor`) is included
+   * in full, plus the one-point lookahead beyond *that* — otherwise that
+   * single point would be the last thing visible, with nothing beyond it to
+   * tell `stairMarkers` which floor it's actually heading to.
+   */
+  private revealedRoute(): RoutePoint[] {
+    if (!this.activeRoute) return [];
+    const segments = routeSegments(this.activeRoute);
+    let count = segments.slice(0, this.revealedSegments).reduce((sum, s) => sum + s.count, 0);
+    let i = this.revealedSegments;
+    while (i < segments.length && segments[i].count < 2) count += segments[i++].count;
+    return this.activeRoute.slice(0, Math.min(count + 1, this.activeRoute.length));
+  }
+
+  /**
+   * `revealed`, with every already-confirmed segment (see {@link
+   * routeSegments}) whose floor a *later*, also-already-confirmed segment
+   * revisits, permanently replaced by that later one — independent of
+   * whichever floor is currently shown: confirming progress past it is what
+   * supersedes it, not looking at its floor, so it SHALL NOT come back once
+   * a later floor's stacking rule (see {@link isFloorVisible}) later shows
+   * that floor again. This covers a stop's own arrival stretch once its leg
+   * is confirmed (spec "Confirming arrival clears the stop's floor of the
+   * leg leading into it") as one case, but also a floor a leg only passes
+   * through without stopping, if a later leg passes through that same floor
+   * again (a tour that doubles back) — in both cases the point of showing
+   * history is to see how you got to where you are now, not every pass a
+   * revisited floor ever saw. Split into runs wherever that leaves a gap;
+   * see {@link Viewer.showRoute}, which draws one tube per run for exactly
+   * this reason, rather than a straight line across it. Markers are found
+   * from this directly ({@link visibleRouteMarkers}); what's actually drawn
+   * also needs {@link visibleRuns}, since this alone doesn't yet account for
+   * a floor that isn't currently shown at all (above the one that is).
+   */
+  private onScreenRoute(revealed: readonly RoutePoint[]): RoutePoint[][] {
+    if (!this.activeRoute) return [];
+    const segments = routeSegments(this.activeRoute);
+    const revealedCount = this.revealedSegments;
+    const superseded = new Set<number>();
+    for (let i = 0; i < revealedCount; i++) {
+      for (let j = i + 1; j < revealedCount; j++) {
+        if (segments[j].floor === segments[i].floor) {
+          superseded.add(i);
+          break;
+        }
+      }
+    }
+    // Where each stop's own point sits in `revealed` — to retrace its stub
+    // (the room's point, then its door) the moment the leg leaving it
+    // resumes, whenever hiding a superseded segment is specifically hiding
+    // that stop's own arrival: routeTo() dropped the departing leg's own
+    // copy of that stub as a duplicate of the arriving leg's own approach to
+    // the same room. A segment superseded for any other reason (a floor
+    // merely passed through, now revisited later) needs no such stub — its
+    // neighbours were never trimmed that way.
+    const stopPointAt = new Map<number, number>();
+    revealed.forEach((p, i) => {
+      if (p.stopIndex !== undefined) stopPointAt.set(p.stopIndex, i);
+    });
+
+    let leg = 0;
+    let segmentIndex = -1;
+    let lastFloor: FloorId | null = null;
+    let lastLeg = -1;
+    const runs: RoutePoint[][] = [];
+    let current: RoutePoint[] = [];
+    let pendingStub: number | null = null;
+    for (const p of revealed) {
+      const pointLeg = leg;
+      if (p.stopIndex !== undefined) leg++;
+      if (p.floor !== lastFloor || pointLeg !== lastLeg) {
+        segmentIndex++;
+        lastFloor = p.floor;
+        lastLeg = pointLeg;
+      }
+
+      if (superseded.has(segmentIndex)) {
+        if (p.stopIndex !== undefined) pendingStub = p.stopIndex;
+        if (current.length > 0) runs.push(current);
+        current = [];
+        continue;
+      }
+      if (pendingStub !== null) {
+        const stopPoint = stopPointAt.get(pendingStub)!;
+        current.push(revealed[stopPoint], revealed[stopPoint - 1]);
+        pendingStub = null;
+      }
+      current.push(p);
+    }
+    if (current.length > 0) runs.push(current);
+    return runs;
+  }
+
+  /**
+   * `runs`, further split wherever a point isn't part of what's currently
+   * shown: on a floor that isn't currently stacked in at all (the stacking
+   * rule, {@link isFloorVisible}), or belonging to a leg one past the one
+   * being walked — `revealedRoute`'s one-point lookahead past the reveal
+   * boundary, there only so a stairs marker at that boundary can be found
+   * one step before its own floor is itself revealed. Used only for what's
+   * actually drawn; {@link visibleRouteMarkers} uses `runs` unsplit by
+   * either rule, so that lookahead point still does its job there, and its
+   * own final per-marker visibility check excludes a marker anchored on a
+   * floor not currently stacked in, the equivalent of the first rule here.
+   */
+  private visibleRuns(runs: readonly (readonly RoutePoint[])[], currentLeg: number): RoutePoint[][] {
+    let leg = 0;
+    const out: RoutePoint[][] = [];
+    for (const run of runs) {
+      let current: RoutePoint[] = [];
+      for (const p of run) {
+        const pointLeg = leg;
+        if (p.stopIndex !== undefined) leg++;
+        if (pointLeg <= currentLeg && isFloorVisible(p.floor, this.view)) current.push(p);
+        else {
+          if (current.length > 0) out.push(current);
+          current = [];
+        }
+      }
+      if (current.length > 0) out.push(current);
+    }
+    return out;
   }
 
   /** Renders at most once per frame, however many messages arrive. */
@@ -238,18 +404,20 @@ export class App {
     }
 
     if (this.activeRoute) {
-      this.viewer.showRoute(visibleRoutePoints(this.activeRoute, this.view));
-      const visible = this.visibleRouteMarkers();
+      const segments = routeSegments(this.activeRoute);
+      const currentLeg = segments[this.revealedSegments - 1].leg;
+      const runs = this.onScreenRoute(this.revealedRoute());
+      this.viewer.showRoute(this.visibleRuns(runs, currentLeg));
+      const visible = this.visibleRouteMarkers(runs);
       this.viewer.setRouteMarkers(this.routeMarkerDots(visible));
       this.routeLegend.update(this.routeLegendSections(visible), true);
-      const index = (this.routeFloorSequence as readonly string[]).indexOf(this.view);
-      this.navigation.setNextFloorAvailable(index !== -1 && index < this.routeFloorSequence.length - 1);
-      this.navigation.setPreviousFloorAvailable(index > 0);
+      this.navigation.setNextStepAvailable(this.revealedSegments < segments.length);
+      this.navigation.setPreviousStepAvailable(this.revealedSegments > 1);
     } else {
       this.viewer.clearRoute();
       this.routeLegend.update([], false);
-      this.navigation.setNextFloorAvailable(false);
-      this.navigation.setPreviousFloorAvailable(false);
+      this.navigation.setNextStepAvailable(false);
+      this.navigation.setPreviousStepAvailable(false);
     }
     this.viewer.setLabels(labels);
     this.watermark.show(this.watermarkPrefers === 'selected' ? (this.selected ?? this.destination) : (this.destination ?? this.selected));
@@ -259,15 +427,24 @@ export class App {
   }
 
   /**
-   * The active route's markers currently on screen, each paired with its
-   * colour. Colours are assigned from the *full* route (before filtering by
-   * floor), so a marker keeps the same colour as more of the route is
-   * revealed, instead of every marker reshuffling colours each time.
+   * `runs`' markers currently on screen, each paired with its colour. Markers
+   * are found per run, not over the runs joined together, so a turn or
+   * stairs marker is never invented at the join between two runs that
+   * `onScreenRoute` split apart — they aren't really adjacent on the route.
+   * Colours are assigned from the *whole* route (before filtering by floor
+   * or by what's revealed), so a marker keeps the same colour as more of the
+   * route is revealed, instead of every marker reshuffling colours each
+   * time; keyed by the route point object itself, not its position in `runs`
+   * — `onScreenRoute` can repeat a point (the room/door stub, shown both
+   * arriving and departing) or shift everything after it, so a position-based
+   * key would drift out of sync with the one `this.activeRoute` was keyed by.
    */
-  private visibleRouteMarkers(): { marker: RouteMarker; colour: string }[] {
+  private visibleRouteMarkers(runs: readonly (readonly RoutePoint[])[]): { marker: RouteMarker; colour: string }[] {
     if (!this.activeRoute) return [];
-    return routeMarkers(this.activeRoute)
-      .map((marker, i) => ({ marker, colour: markerColour(i) }))
+    const colours = new Map(routeMarkers(this.activeRoute, this.stops).map((marker, i) => [marker.point, markerColour(i)] as const));
+    return runs
+      .flatMap((run) => routeMarkers(run, this.stops))
+      .map((marker) => ({ marker, colour: colours.get(marker.point)! }))
       .filter(({ marker }) => isFloorVisible(marker.point.floor, this.view));
   }
 
@@ -305,25 +482,32 @@ export class App {
   private printSheet(): PrintSheet | null {
     const route = this.activeRoute;
     if (!route || this.destination === null) return null;
-    const markers = routeMarkers(route).map((marker, i) => ({ marker, colour: markerColour(i), step: i + 1 }));
+    const markers = routeMarkers(route, this.stops).map((marker, i) => ({ marker, colour: markerColour(i), step: i + 1 }));
     return {
       title: strings.routePrint.title(this.destination),
       start: strings.routePrint.start,
-      floors: this.routeFloorSequence.map((floor) => {
-        const model = this.model(floor);
-        const rooms = [...model.centres].filter(([id]) => floorOf(id) === floor).map(([id, position]) => ({ id, position }));
-        const floorMarkers = markers.filter(({ marker }) => isFloorVisible(marker.point.floor, floor));
+      floors: routeFloorRuns(route).map((run) => {
+        const model = this.model(run.floor);
+        const rooms = [...model.centres].filter(([id]) => floorOf(id) === run.floor).map(([id, position]) => ({ id, position }));
+        const ownPoint = new Set(run.points);
+        // This run's own markers/points, plus whatever's on a floor
+        // genuinely beneath it (unaffected by a revisit, since a floor
+        // below this one doesn't move) — never another run of this *same*
+        // floor, which a multi-stop tour's later leg can otherwise create
+        // (it would print its own section's steps all over again).
+        const below = (p: { floor: FloorId }): boolean => p.floor !== run.floor && isFloorVisible(p.floor, run.floor);
+        const floorMarkers = markers.filter(({ marker }) => ownPoint.has(marker.point) || below(marker.point));
         const markerLabels: RoomLabel[] = floorMarkers.map(({ marker, step }) => ({
           id: String(step),
           position: new Vector3(marker.point.x, marker.point.y + MARKER_Y_OFFSET, marker.point.z),
         }));
-        const walkedHere = route.filter((p) => p.floor === floor).length > 1;
+        const pictureRoute = route.filter((p) => ownPoint.has(p) || below(p));
         return {
-          title: strings.views[floor],
-          image: walkedHere
-            ? this.viewer.snapshot(model.root, floor, visibleRoutePoints(route, floor), this.routeMarkerDots(floorMarkers), rooms, markerLabels)
+          title: strings.views[run.floor],
+          image: run.points.length > 1
+            ? this.viewer.snapshot(model.root, run.floor, pictureRoute, this.routeMarkerDots(floorMarkers), rooms, markerLabels)
             : null,
-          steps: markers.filter(({ marker }) => marker.point.floor === floor).map(({ marker }) => this.markerText(marker)),
+          steps: markers.filter(({ marker }) => ownPoint.has(marker.point)).map(({ marker }) => this.markerText(marker)),
         };
       }),
       arrival: strings.routePrint.arrival(this.destination),
@@ -332,6 +516,7 @@ export class App {
 
   private markerText(marker: RouteMarker): string {
     if (marker.kind === 'turn') return marker.direction === 'left' ? strings.routeMarker.turnLeft : strings.routeMarker.turnRight;
+    if (marker.kind === 'stop') return marker.arriving ? strings.routeMarker.stopArrival(marker.room) : strings.routeMarker.stopDeparture(marker.room);
     const floorName = strings.views[marker.toFloor];
     return marker.direction === 'up' ? strings.routeMarker.stairsUp(floorName) : strings.routeMarker.stairsDown(floorName);
   }

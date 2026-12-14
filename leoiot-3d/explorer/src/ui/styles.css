@@ -138,6 +138,36 @@ body,
   border-radius: 10px;
 }
 
+.nav-pending-stops {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nav-pending-stops:empty {
+  margin: 0;
+}
+
+.nav-pending-stop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 5px 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+}
+
+.nav-pending-stop-remove {
+  padding: 3px 9px;
+  font-size: 12px;
+}
+
 .nav-input {
   width: 100%;
   font: inherit;
@@ -187,7 +217,7 @@ body,
   font-size: 13px;
 }
 
-/* "Previous floor" / "Next floor": their own fixed, bottom-centre controls — bigger and
+/* "Previous step" / "Next step": their own fixed, bottom-centre controls — bigger and
    see-through rather than another small button in the search panel, since
    it's meant to be noticed and used repeatedly while walking a route. */
 .floor-steps {

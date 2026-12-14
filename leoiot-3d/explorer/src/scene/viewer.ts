@@ -108,7 +108,14 @@ export class Viewer {
   // One mesh per revealed stretch of the active route (the initial segment, plus
   // one more per "next floor"/floor-button reveal); never rebuilt once drawn, see showRoute.
   private segments: Mesh[] = [];
-  private routePoints: WorldPoint[] = [];
+  // One array per run of the route that's geometrically connected to itself —
+  // normally just one, covering the whole thing, but two when a floor kept
+  // only for its own history (the stacking rule) has nothing left to connect
+  // to on the stop's own floor, because confirming arrival there cleared the
+  // leg that led in. Each run gets its own tube; drawing every run as one
+  // combined line would draw a stray straight segment across whatever gap
+  // confirming arrival left between them.
+  private routeRuns: readonly (readonly WorldPoint[])[] = [];
   private growing: Growing | null = null;
   private routeMarkers: Mesh[] = [];
 
@@ -184,25 +191,35 @@ export class Viewer {
   }
 
   /**
-   * Draws a navigation route as a tube along the given points (spec
-   * model3d/room-navigation). When `points` simply extends what was already
-   * drawn (advancing to the next floor reveals more of the same route), the
-   * already-drawn portion is left exactly as it was, as its own segment, and
-   * only the new tail grows in, over {@link ROUTE_GROW_DURATION_MS}; anything
-   * else (a new route, or fewer points than before) redraws instantly.
+   * Draws a navigation route as one tube per run of `runs` — see
+   * {@link routeRuns} for why there's normally one, sometimes two. When the
+   * last run simply extends what was already drawn there, and every earlier
+   * run is exactly as it was (advancing to the next floor within the same
+   * run, or confirming the next leg's arrival), that already-drawn portion
+   * is left exactly as it was, as its own segment, and only the new tail
+   * grows in, over {@link ROUTE_GROW_DURATION_MS}; anything else (a new
+   * route, fewer points than before, or the run split differently — leaving
+   * or entering the stacking case) redraws every run instantly.
    */
-  showRoute(points: WorldPoint[]): void {
-    const previous = this.routePoints;
-    const isGrowth = previous.length > 0 && points.length > previous.length && previous.every((p, i) => p === points[i]);
-    this.routePoints = points;
-    if (isGrowth) this.startGrow(previous, points);
-    else this.rebuildRoute(points);
+  showRoute(runs: readonly (readonly WorldPoint[])[]): void {
+    const previous = this.routeRuns;
+    const oldLast = previous[previous.length - 1];
+    const newLast = runs[runs.length - 1];
+    const isGrowth =
+      previous.length > 0 &&
+      runs.length === previous.length &&
+      previous.slice(0, -1).every((run, i) => run === runs[i]) &&
+      newLast.length > oldLast.length &&
+      oldLast.every((p, i) => p === newLast[i]);
+    this.routeRuns = runs;
+    if (isGrowth) this.startGrow(oldLast, newLast);
+    else this.rebuildRoute(runs);
   }
 
   /** Removes every segment drawn by {@link showRoute}, if any, and any markers drawn by {@link setRouteMarkers}. */
   clearRoute(): void {
     this.growing = null;
-    this.routePoints = [];
+    this.routeRuns = [];
     this.disposeSegments();
     this.setRouteMarkers([]);
   }
@@ -391,7 +408,7 @@ export class Viewer {
   }
 
   /** A tube mesh along straight segments between `points`, not a smoothed spline: a smoothed curve looks vague and can bow away from the corridor it's meant to follow, especially at a sharp turn. `colour` defaults to the route's own on-screen colour; the print snapshot overrides it to plain black. */
-  private buildTube(points: WorldPoint[], colour: string = ROUTE_COLOUR): Mesh {
+  private buildTube(points: readonly WorldPoint[], colour: string = ROUTE_COLOUR): Mesh {
     const lifted = points.map((p) => new Vector3(p.x, p.y + ROUTE_Y_OFFSET, p.z));
     const curve = new CurvePath<Vector3>();
     for (let i = 1; i < lifted.length; i++) curve.add(new LineCurve3(lifted[i - 1], lifted[i]));
@@ -399,13 +416,15 @@ export class Viewer {
     return new Mesh(geometry, new MeshBasicMaterial({ color: colour }));
   }
 
-  private rebuildRoute(points: WorldPoint[]): void {
+  private rebuildRoute(runs: readonly (readonly WorldPoint[])[]): void {
     this.growing = null;
     this.disposeSegments();
-    if (points.length < 2) return;
-    const mesh = this.buildTube(points);
-    this.scene.add(mesh);
-    this.segments.push(mesh);
+    for (const run of runs) {
+      if (run.length < 2) continue;
+      const mesh = this.buildTube(run);
+      this.scene.add(mesh);
+      this.segments.push(mesh);
+    }
   }
 
   private disposeSegments(): void {
@@ -428,7 +447,7 @@ export class Viewer {
    * recomputes frames fresh each time, and that's numerically unstable for a
    * straight-segment path with sharp corners).
    */
-  private startGrow(oldPoints: WorldPoint[], newPoints: WorldPoint[]): void {
+  private startGrow(oldPoints: readonly WorldPoint[], newPoints: readonly WorldPoint[]): void {
     this.settleGrowing();
     const tailFull = [oldPoints[oldPoints.length - 1], ...newPoints.slice(oldPoints.length)];
     if (tailFull.length < 2) return;

@@ -1,5 +1,7 @@
-// Room search and the start/clear navigation controls (spec model3d/room-navigation,
-// "Visible controls to start and clear navigation").
+// Room search and the start/clear navigation controls, including building an
+// ordered list of stops before starting (spec model3d/room-navigation,
+// "Visible controls to start and clear navigation", "An itinerary can
+// include more than one stop").
 
 import { filterRooms } from '../core/roomSearch';
 import { el } from './dom';
@@ -11,20 +13,27 @@ export class Navigation {
   private readonly panel = el('div', 'nav-panel');
   private readonly input = el('input', 'nav-input') as HTMLInputElement;
   private readonly suggestions = el('ul', 'nav-suggestions');
+  private readonly pendingStopsList = el('ol', 'nav-pending-stops');
+  private readonly addStopButton = el('button', 'button', strings.navigation.addStop);
   private readonly goButton = el('button', 'button', strings.navigation.go);
   private readonly clearButton = el('button', 'button', strings.navigation.clear);
   // Their own fixed, bottom-centre controls, not tucked into the collapsible search
   // panel: they stay usable while stepping through a route even with the panel closed.
+  // One pair covers both floor-stepping and stop-confirmation — a "step" is
+  // whichever of those is next, so walking a route is one linear sequence,
+  // not two different kinds of control to learn.
   private readonly floorSteps = el('div', 'floor-steps');
-  private readonly previousFloorButton = el('button', 'button floor-step floor-step-back', strings.navigation.previousFloor);
-  private readonly nextFloorButton = el('button', 'button floor-step', strings.navigation.nextFloor);
+  private readonly previousStepButton = el('button', 'button floor-step floor-step-back', strings.navigation.previousStep);
+  private readonly nextStepButton = el('button', 'button floor-step', strings.navigation.nextStep);
   private readonly error = el('p', 'nav-error');
   private rooms: readonly string[] = [];
+  // Stops already committed with "add stop", waiting for "go"; the box's own current room, if any, is the implicit final stop.
+  private pendingStops: string[] = [];
 
-  onNavigate: (room: string) => void = () => undefined;
+  onNavigate: (stops: string[]) => void = () => undefined;
   onClear: () => void = () => undefined;
-  onNextFloor: () => void = () => undefined;
-  onPreviousFloor: () => void = () => undefined;
+  onNextStep: () => void = () => undefined;
+  onPreviousStep: () => void = () => undefined;
 
   constructor() {
     this.input.type = 'text';
@@ -32,8 +41,8 @@ export class Navigation {
     this.input.autocomplete = 'off';
     this.error.hidden = true;
     this.panel.hidden = true;
-    this.nextFloorButton.hidden = true;
-    this.previousFloorButton.hidden = true;
+    this.nextStepButton.hidden = true;
+    this.previousStepButton.hidden = true;
 
     this.toggle.setAttribute('aria-expanded', 'false');
     this.toggle.addEventListener('click', () => this.setOpen(this.panel.hidden));
@@ -45,18 +54,19 @@ export class Navigation {
       this.suggestions.replaceChildren();
       this.go();
     });
+    this.addStopButton.addEventListener('click', () => this.addStop());
     this.goButton.addEventListener('click', () => this.go());
     this.clearButton.addEventListener('click', () => {
       this.hideError();
       this.onClear();
     });
-    this.nextFloorButton.addEventListener('click', () => this.onNextFloor());
-    this.previousFloorButton.addEventListener('click', () => this.onPreviousFloor());
+    this.nextStepButton.addEventListener('click', () => this.onNextStep());
+    this.previousStepButton.addEventListener('click', () => this.onPreviousStep());
 
     const actions = el('div', 'nav-actions');
-    actions.append(this.goButton, this.clearButton);
-    this.panel.append(this.input, this.suggestions, actions, this.error);
-    this.floorSteps.append(this.previousFloorButton, this.nextFloorButton);
+    actions.append(this.addStopButton, this.goButton, this.clearButton);
+    this.panel.append(this.pendingStopsList, this.input, this.suggestions, actions, this.error);
+    this.floorSteps.append(this.previousStepButton, this.nextStepButton);
     this.element.append(this.toggle, this.panel, this.floorSteps);
   }
 
@@ -75,27 +85,29 @@ export class Navigation {
   reportNotFound(room: string): void {
     this.input.value = room;
     this.setOpen(true);
-    this.showError(strings.navigation.notFound);
+    this.showError(strings.navigation.notFound(room));
   }
 
-  /** Puts `room` into the search box (empty string empties it), without searching or starting anything. */
+  /** Puts `room` into the search box (empty string empties it) and drops any pending stops — called once a route starts (where `room` is its destination) or is cleared (where it's `''`), never while still being built. */
   setQuery(room: string): void {
     this.input.value = room;
     this.suggestions.replaceChildren();
+    this.pendingStops = [];
+    this.renderPendingStops();
   }
 
   hideError(): void {
     this.error.hidden = true;
   }
 
-  /** Shows or hides "Next floor" — visible only while an active route continues onto a floor not yet shown. */
-  setNextFloorAvailable(available: boolean): void {
-    this.nextFloorButton.hidden = !available;
+  /** Shows or hides "Next step" — visible whenever there's a further floor to reveal within the leg being walked, or a further leg to confirm and reveal. */
+  setNextStepAvailable(available: boolean): void {
+    this.nextStepButton.hidden = !available;
   }
 
-  /** Shows or hides "Previous floor" — visible only while an active route has a floor before the one shown. */
-  setPreviousFloorAvailable(available: boolean): void {
-    this.previousFloorButton.hidden = !available;
+  /** Shows or hides "Previous step" — visible whenever there's an earlier floor within the leg being walked, or an earlier confirmed leg to undo. */
+  setPreviousStepAvailable(available: boolean): void {
+    this.previousStepButton.hidden = !available;
   }
 
   private setOpen(open: boolean): void {
@@ -108,19 +120,50 @@ export class Navigation {
     this.suggestions.replaceChildren();
     for (const room of filterRooms(this.input.value, this.rooms)) {
       const item = el('li', 'nav-suggestion', room);
+      // Fills the box only, the same as typing the room — it does not start
+      // navigation by itself. Clicking a suggestion right after "add stop" used
+      // to jump straight to "go", silently dropping any stops already added;
+      // the user still chooses "add stop" or "go" next, same as typed input.
       item.addEventListener('click', () => {
         this.input.value = room;
         this.suggestions.replaceChildren();
-        this.go();
+        this.input.focus();
       });
       this.suggestions.append(item);
     }
   }
 
-  private go(): void {
+  private renderPendingStops(): void {
+    this.pendingStopsList.replaceChildren(
+      ...this.pendingStops.map((room, i) => {
+        const item = el('li', 'nav-pending-stop');
+        const remove = el('button', 'button nav-pending-stop-remove', strings.navigation.removeStop);
+        remove.addEventListener('click', () => {
+          this.pendingStops.splice(i, 1);
+          this.renderPendingStops();
+        });
+        item.append(el('span', undefined, room), remove);
+        return item;
+      }),
+    );
+  }
+
+  /** Adds the box's current room as a further stop — not the itinerary's last one, which "go" supplies from the box directly. */
+  private addStop(): void {
     const room = this.input.value.trim();
     if (!room) return;
     this.hideError();
-    this.onNavigate(room);
+    this.pendingStops.push(room);
+    this.input.value = '';
+    this.suggestions.replaceChildren();
+    this.renderPendingStops();
+  }
+
+  private go(): void {
+    const room = this.input.value.trim();
+    const stops = room ? [...this.pendingStops, room] : [...this.pendingStops];
+    if (stops.length === 0) return;
+    this.hideError();
+    this.onNavigate(stops);
   }
 }

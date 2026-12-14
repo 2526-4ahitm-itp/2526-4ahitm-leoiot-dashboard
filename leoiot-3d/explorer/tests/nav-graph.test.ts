@@ -42,7 +42,7 @@ describe("every room's position is on the floor its id implies", () => {
 
 describe('routeTo', () => {
   it('rejects an unknown room', () => {
-    expect(routeTo('NoSuchRoom')).toEqual({ ok: false, reason: 'unknown-room' });
+    expect(routeTo(['NoSuchRoom'])).toEqual({ ok: false, reason: 'unknown-room', room: 'NoSuchRoom' });
   });
 
   // T12 is a known gap in legacy's own gym logic: unlike every other gym room, it's never
@@ -53,7 +53,7 @@ describe('routeTo', () => {
   it('produces a route for every room the models define, ending at the room', () => {
     for (const room of knownRooms()) {
       if (KNOWN_INCOMPLETE.has(room)) continue;
-      const result = routeTo(room);
+      const result = routeTo([room]);
       expect(result.ok, room).toBe(true);
       if (!result.ok) continue;
       expect(result.points.length, room).toBeGreaterThanOrEqual(2);
@@ -65,13 +65,13 @@ describe('routeTo', () => {
   });
 
   it('starts every ground-floor and gym route at the right entrance', () => {
-    const e = routeTo('E07');
+    const e = routeTo(['E07']);
     expect(e.ok).toBe(true);
     if (e.ok) {
       expect(e.points[0].x).toBeCloseTo(FLOOR_WAYPOINTS.E!.start.x);
       expect(e.points[0].z).toBeCloseTo(FLOOR_WAYPOINTS.E!.start.z);
     }
-    const t = routeTo('T1');
+    const t = routeTo(['T1']);
     expect(t.ok).toBe(true);
     if (t.ok) {
       expect(t.points[0].x).toBeCloseTo(GYM_ENTRANCE.x);
@@ -80,7 +80,7 @@ describe('routeTo', () => {
   });
 
   it('crosses through the stairs when routing to an upper floor', () => {
-    const result = routeTo('105');
+    const result = routeTo(['105']);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const stairs = FLOOR_WAYPOINTS['1']!.stairs;
