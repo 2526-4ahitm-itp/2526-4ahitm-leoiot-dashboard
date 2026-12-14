@@ -21,5 +21,6 @@ As of today, one real sensor box delivers measurements (room 105). All other roo
 - [Project](./project/): background, goals, requirements, team, milestones and sprint reviews.
 - [Architecture](./architecture/): data pipeline, services, ports and frontends.
 - [Interfaces](./interfaces/): MQTT topics, the bridge WebSocket, InfluxDB queries, Grafana.
+- [AI assistants](./ai-assistants/): use the 3D explorer with Claude, ChatGPT or Gemini (MCP server).
 - [Setup](./setup/): starting the old stack and the main kiosk locally with Docker Compose, required files, ports.
 - [Operations](./operations/): deployment, Nginx routing, backup and restore, known limitations.
