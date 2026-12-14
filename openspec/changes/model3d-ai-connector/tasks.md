@@ -21,7 +21,7 @@
 - [x] 4.3 `.github/ci/smoke-routes`: `/3d/mcp/healthz` (shared file).
 - [x] 4.4 Dev setup: `compose.dev.yaml` and README section (local broker, MCP Inspector).
 
-- [ ] 4.5 Later, separate `platform-…` change: the host nginx passes the client address on for `/3d/` (applied by hand on vm23); then limit per address in the explorer's nginx (D6).
+- 4.5 Moved out to issue #232 (per-client limit for `/3d/mcp`, needs the host proxy to pass the client address on first); not part of this change.
 
 ## 5. Checks
 
@@ -34,4 +34,4 @@
 ## 7. Assistants
 
 - [x] 7.1 Add the server in Claude, ChatGPT and Gemini; ask each of the four question types; note in `leoiot-3d/README.md` which product and plan can add it and how.
-- [ ] 7.2 Jonas Leitner tries it and approves; tick the criteria in #206.
+- [x] 7.2 Jonas Leitner tries it and approves; tick the criteria in #206.
