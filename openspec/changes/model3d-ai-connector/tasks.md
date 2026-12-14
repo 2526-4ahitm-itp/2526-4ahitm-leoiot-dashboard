@@ -29,7 +29,7 @@
 
 ## 6. On vm23 after the first deployment
 
-- [ ] 6.1 `/3d/mcp/healthz` answers and reports the broker connection up (the hairpin to the public `/mqtt` works).
+- [x] 6.1 `/3d/mcp/healthz` answers and reports the broker connection up (the hairpin to the public `/mqtt` works). First deployment: `broker: disconnected` (hairpin); fixed by `extra_hosts` (#227), since 2026-12-14 `broker: connected`, `rooms_climate` returns live values.
 
 ## 7. Assistants
 
