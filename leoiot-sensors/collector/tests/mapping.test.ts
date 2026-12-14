@@ -24,14 +24,15 @@ function problemsOf(raw: unknown): string[] {
 }
 
 describe('Devices are read through a mapping', () => {
-  it('the bundled mapping holds nili3 in room 105 with source sensor and its three exact topics', async () => {
+  it('the bundled mapping holds nili3 in room 105 with source sensor and its readings topic', async () => {
     const devices = await loadDevices(BUNDLED_DEVICES_FILE);
     expect(devices).toEqual([
       {
         device: 'nili3',
         room: '105',
         source: 'sensor',
-        topics: { co2: NILI3_CO2, temperature: NILI3_TEMPERATURE, humidity: NILI3_HUMIDITY },
+        topics: {},
+        readings: 'nili3/readings',
       },
     ]);
   });
