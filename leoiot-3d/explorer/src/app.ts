@@ -174,6 +174,18 @@ export class App {
     this.select(room);
   }
 
+  /**
+   * Starts navigation to the room the address names, as "Go" would (spec model3d/room-navigation).
+   * A room without a route leaves the start view; the search opens with it and says so.
+   */
+  navigateFromAddress(room: string): void {
+    if (!routeTo(room).ok) {
+      this.navigation.reportNotFound(room);
+      return;
+    }
+    this.navigate(room);
+  }
+
   deselect(): void {
     if (this.selected === null) return;
     this.selected = null;
