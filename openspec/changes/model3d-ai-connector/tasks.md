@@ -18,7 +18,7 @@
 
 - [x] 4.1 `leoiot-3d/compose.yaml`: service `mcp`, `network_mode: "service:explorer"`, `MCP_MQTT_URL`/`MCP_PUBLIC_BASE`, healthcheck.
 - [x] 4.2 `explorer/nginx/explorer.conf`: `location /3d/mcp` → `127.0.0.1:8095`, `proxy_buffering off`, `limit_req` 600/min in total (D6), `client_max_body_size 64k`. Check it with `nginx -t` in the built image; the static site must still answer while `mcp` is stopped (502 only for `/3d/mcp`).
-- [ ] 4.3 `.github/ci/smoke-routes`: `/3d/mcp/healthz` (shared file).
+- [x] 4.3 `.github/ci/smoke-routes`: `/3d/mcp/healthz` (shared file).
 - [x] 4.4 Dev setup: `compose.dev.yaml` and README section (local broker, MCP Inspector).
 
 - [ ] 4.5 Later, separate `platform-…` change: the host nginx passes the client address on for `/3d/` (applied by hand on vm23); then limit per address in the explorer's nginx (D6).
