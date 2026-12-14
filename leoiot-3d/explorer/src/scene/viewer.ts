@@ -6,11 +6,16 @@ import {
   Box3,
   CurvePath,
   DirectionalLight,
+  EdgesGeometry,
+  LineBasicMaterial,
   LineCurve3,
+  LineSegments,
   type Material,
   Mesh,
   MeshBasicMaterial,
+  type MeshStandardMaterial,
   type Object3D,
+  OrthographicCamera,
   PCFSoftShadowMap,
   PerspectiveCamera,
   Raycaster,
@@ -23,8 +28,8 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { roomOf } from './names';
-import { floorOf } from '../core/rooms';
+import { floorOf, type FloorId } from '../core/rooms';
+import { floorOfNode, roomOf } from './names';
 import type { WorldPoint } from '../nav/route';
 import { isPhone } from '../ui/phone';
 
@@ -49,6 +54,10 @@ const ROUTE_GROW_DURATION_MS = 600;
 // 2026-10-30: often 0.15–0.5 units apart). Hits this close to the nearest one
 // count as the same surface, so the room wins over the slab under it.
 const SAME_SURFACE = 0.5;
+// A printed floor picture looks straight down the building, like a floor plan, from well above the tallest floor.
+const PRINT_HEIGHT = 1000;
+// Extra room framed around the route, as a fraction of its size, so it doesn't touch the picture's edge.
+const PRINT_MARGIN = 1.2;
 // On a change between floors, the floors above the lower view float away upwards
 // or float in from above, so the change is clearly seen (spec model3d/building-viewer).
 const FLOAT_DURATION_MS = 500;
@@ -68,15 +77,28 @@ function levelOf(mesh: Object3D): number | null {
   const floor = room === null ? null : floorOf(room);
   return floor !== null && floor in ROOM_FLOOR_LEVEL ? ROOM_FLOOR_LEVEL[floor] : null;
 }
-// Direction of a printed floor picture's camera from the route it frames: steeper than the start view, so corridors read like a plan.
-const PRINT_DIRECTION = new Vector3(0.25, 1, 0.4).normalize();
-// Camera distance per world unit of the framed route's size, and the smallest size framed, so a short route keeps some surroundings.
-const PRINT_DISTANCE_PER_UNIT = 1.5;
+// The smallest size framed, so a short route still keeps some surroundings instead of filling the picture.
 const PRINT_MIN_SIZE = 40;
+// Wall/structure edges are flattened fills too, so they're drawn back in as lines — the printed plan's wall lines.
+const PRINT_WALL_COLOUR = '#333333';
+const PRINT_OUTLINE_MATERIAL = new LineBasicMaterial({ color: PRINT_WALL_COLOUR, depthTest: false });
+// The route and its markers print in plain black, not their on-screen colours — colour ink costs more, and a printed floor plan is black-and-white anyway.
+const PRINT_ROUTE_COLOUR = '#000000';
+// Room code labels: font size in CSS px (scaled to the canvas's own pixel ratio) and a white halo so they read over any fill or route colour underneath.
+const PRINT_LABEL_FONT_PX = 14;
+const PRINT_LABEL_HALO_PX = 3;
+// Each marker's own step number, printed on a small white badge over its dot — numbers, not colour, are what match a step to its place in the picture now.
+const PRINT_MARKER_FONT_PX = 12;
+const PRINT_MARKER_BADGE_PX = 8;
 
 /** Smoother finish than a linear draw-in. */
 function easeOutCubic(t: number): number {
   return 1 - (1 - t) ** 3;
+}
+
+/** Whether two runs are the same points in the same order — by each point's own identity, not the (possibly freshly built) array holding them, since `onScreenRoute`/`visibleRuns` return a new array every render even when nothing actually changed. */
+function sameRun(a: readonly WorldPoint[], b: readonly WorldPoint[]): boolean {
+  return a.length === b.length && a.every((p, i) => p === b[i]);
 }
 
 export interface Label {
@@ -108,6 +130,12 @@ interface Floating {
   readonly start: number;
 }
 
+/** A room's id and its centre in world space, printed as a code over the room on the floor plan. */
+export interface RoomLabel {
+  readonly id: string;
+  readonly position: Vector3;
+}
+
 interface Growing {
   readonly mesh: Mesh;
   readonly totalIndexCount: number;
@@ -127,7 +155,14 @@ export class Viewer {
   // One mesh per revealed stretch of the active route (the initial segment, plus
   // one more per "next floor"/floor-button reveal); never rebuilt once drawn, see showRoute.
   private segments: Mesh[] = [];
-  private routePoints: WorldPoint[] = [];
+  // One array per run of the route that's geometrically connected to itself —
+  // normally just one, covering the whole thing, but two when a floor kept
+  // only for its own history (the stacking rule) has nothing left to connect
+  // to on the stop's own floor, because confirming arrival there cleared the
+  // leg that led in. Each run gets its own tube; drawing every run as one
+  // combined line would draw a stray straight segment across whatever gap
+  // confirming arrival left between them.
+  private routeRuns: readonly (readonly WorldPoint[])[] = [];
   private growing: Growing | null = null;
   private floating: Floating | null = null;
   private currentLevel: number | null = null;
@@ -289,28 +324,38 @@ export class Viewer {
   }
 
   /**
-   * Draws a navigation route as a tube along the given points (spec
-   * model3d/room-navigation). When `points` simply extends what was already
-   * drawn (advancing to the next floor reveals more of the same route), the
-   * already-drawn portion is left exactly as it was, as its own segment, and
-   * only the new tail grows in, over {@link ROUTE_GROW_DURATION_MS}; anything
-   * else (a new route, or fewer points than before) redraws instantly.
+   * Draws a navigation route as one tube per run of `runs` — see
+   * {@link routeRuns} for why there's normally one, sometimes two. When the
+   * last run simply extends what was already drawn there, and every earlier
+   * run is exactly as it was (advancing to the next floor within the same
+   * run, or confirming the next leg's arrival), that already-drawn portion
+   * is left exactly as it was, as its own segment, and only the new tail
+   * grows in, over {@link ROUTE_GROW_DURATION_MS}; anything else (a new
+   * route, fewer points than before, or the run split differently — leaving
+   * or entering the stacking case) redraws every run instantly.
    */
-  showRoute(points: WorldPoint[]): void {
-    const previous = this.routePoints;
+  showRoute(runs: readonly (readonly WorldPoint[])[]): void {
+    const previous = this.routeRuns;
     // Unchanged (a re-render for new readings): keep it as drawn, so a running grow or a held arriving part is not cut short
-    if (points.length === previous.length && previous.every((p, i) => p === points[i])) return;
-    const isGrowth = previous.length > 0 && points.length > previous.length && previous.every((p, i) => p === points[i]);
-    this.routePoints = points;
-    if (isGrowth) this.startGrow(previous, points);
-    else this.rebuildRoute(points);
+    if (runs.length === previous.length && previous.every((run, i) => sameRun(run, runs[i]))) return;
+    const oldLast = previous[previous.length - 1];
+    const newLast = runs[runs.length - 1];
+    const isGrowth =
+      previous.length > 0 &&
+      runs.length === previous.length &&
+      previous.slice(0, -1).every((run, i) => sameRun(run, runs[i])) &&
+      newLast.length > oldLast.length &&
+      oldLast.every((p, i) => p === newLast[i]);
+    this.routeRuns = runs;
+    if (isGrowth) this.startGrow(oldLast, newLast);
+    else this.rebuildRoute(runs);
     this.holdArrivingRoute();
   }
 
   /** Removes every segment drawn by {@link showRoute}, if any, and any markers drawn by {@link setRouteMarkers}. */
   clearRoute(): void {
     this.growing = null;
-    this.routePoints = [];
+    this.routeRuns = [];
     this.disposeSegments();
     this.setRouteMarkers([]);
   }
@@ -345,10 +390,25 @@ export class Viewer {
 
   /**
    * A picture of `root` with `route` and `markers` drawn fully (no grow
-   * animation), seen from above and framed on the route, as a PNG data URL — for the
-   * printed route. The live view is left exactly as it was.
+   * animation), straight down like a floor plan and framed on the route, as
+   * a PNG data URL — for the printed route. The building is flattened to
+   * its plain colours with no shading, `floor`'s own walls redrawn as lines
+   * (flat fills alone hide them from directly above, and `root` also carries
+   * every floor beneath `floor`, whose walls would otherwise show straight
+   * through), `rooms`' ids printed over their rooms, and `markerLabels`'
+   * step numbers over their markers. The route and its markers print in
+   * plain black — colour ink costs more, and the numbers (matching the
+   * printed step list) do the job colour-matching did on screen. The live
+   * view is left exactly as it was.
    */
-  snapshot(root: Object3D, route: WorldPoint[], markers: readonly RouteMarkerDot[]): string {
+  snapshot(
+    root: Object3D,
+    floor: FloorId,
+    route: WorldPoint[],
+    markers: readonly RouteMarkerDot[],
+    rooms: readonly RoomLabel[],
+    markerLabels: readonly RoomLabel[],
+  ): string {
     // A floor still floating must not end up in the picture
     this.endFloat();
     const live = [...this.segments, ...this.routeMarkers].filter((m) => m.visible);
@@ -356,20 +416,36 @@ export class Viewer {
     const shown = this.current;
     if (shown) this.scene.remove(shown);
     this.scene.add(root);
-    const extra = markers.map((m) => this.buildMarker(m));
-    if (route.length >= 2) extra.push(this.buildTube(route));
+    const extra = markers.map(({ position }) => this.buildMarker({ position, colour: PRINT_ROUTE_COLOUR }));
+    if (route.length >= 2) extra.push(this.buildTube(route, PRINT_ROUTE_COLOUR));
     for (const m of extra) this.scene.add(m);
+    const outlines = this.buildOutlines(root, floor);
+    for (const o of outlines) this.scene.add(o);
 
     const box = route.length > 0 ? new Box3().setFromPoints(route.map((p) => new Vector3(p.x, p.y, p.z))) : new Box3().setFromObject(root);
     const target = box.getCenter(new Vector3());
-    const size = Math.max(box.max.x - box.min.x, box.max.z - box.min.z, PRINT_MIN_SIZE);
-    const camera = this.camera.clone();
-    camera.position.copy(target).addScaledVector(PRINT_DIRECTION, size * PRINT_DISTANCE_PER_UNIT);
+    const size = Math.max(box.max.x - box.min.x, box.max.z - box.min.z, PRINT_MIN_SIZE) * PRINT_MARGIN;
+    const aspect = this.camera.aspect || 1;
+    const halfWidth = aspect >= 1 ? (size / 2) * aspect : size / 2;
+    const halfHeight = aspect >= 1 ? size / 2 : (size / 2) / aspect;
+    const camera = new OrthographicCamera(-halfWidth, halfWidth, halfHeight, -halfHeight, 1, PRINT_HEIGHT * 2);
+    camera.position.set(target.x, target.y + PRINT_HEIGHT, target.z);
+    camera.up.set(0, 0, -1);
     camera.lookAt(target);
-    // Read right after rendering, before the frame is handed to the screen (no preserveDrawingBuffer needed)
-    this.renderer.render(this.scene, camera);
-    const image = this.renderer.domElement.toDataURL('image/png');
 
+    const shadowsWereEnabled = this.renderer.shadowMap.enabled;
+    this.renderer.shadowMap.enabled = false;
+    const image = this.withFlatMaterials(root, () => {
+      // Read right after rendering, before the frame is handed to the screen (no preserveDrawingBuffer needed)
+      this.renderer.render(this.scene, camera);
+      return this.compose(camera, rooms, markerLabels);
+    });
+    this.renderer.shadowMap.enabled = shadowsWereEnabled;
+
+    for (const o of outlines) {
+      this.scene.remove(o);
+      o.geometry.dispose();
+    }
     for (const m of extra) {
       this.scene.remove(m);
       m.geometry.dispose();
@@ -381,28 +457,126 @@ export class Viewer {
     return image;
   }
 
+  /**
+   * One outline, in world space, per mesh of `root` that belongs to `floor`
+   * — the hard edges of its geometry, as flat fills alone leave the walls of
+   * a straight-down picture indistinguishable from the floor. Restricted to
+   * `floor` because outlines aren't depth-tested (so they draw over the fill
+   * they trace regardless of z-fighting) and `root` also carries every floor
+   * beneath `floor`; left unfiltered, their walls would show through just as
+   * visibly as `floor`'s own.
+   */
+  private buildOutlines(root: Object3D, floor: FloorId): LineSegments[] {
+    const lines: LineSegments[] = [];
+    root.traverse((obj) => {
+      const mesh = obj as Mesh;
+      if (!mesh.isMesh || floorOfNode(mesh) !== floor) return;
+      const line = new LineSegments(new EdgesGeometry(mesh.geometry), PRINT_OUTLINE_MATERIAL);
+      line.matrixAutoUpdate = false;
+      line.matrix.copy(mesh.matrixWorld);
+      line.renderOrder = 1;
+      lines.push(line);
+    });
+    return lines;
+  }
+
+  /** The just-rendered frame, with `rooms`' ids over their (projected) centres and `markerLabels`' step numbers on a small badge over their markers, as a PNG data URL. */
+  private compose(camera: OrthographicCamera, rooms: readonly RoomLabel[], markerLabels: readonly RoomLabel[]): string {
+    const source = this.renderer.domElement;
+    const canvas = document.createElement('canvas');
+    canvas.width = source.width;
+    canvas.height = source.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(source, 0, 0);
+
+    const scale = this.renderer.getPixelRatio();
+    const projected = new Vector3();
+    const toPixel = (position: Vector3): { x: number; y: number } | null => {
+      projected.copy(position).project(camera);
+      if (projected.x < -1 || projected.x > 1 || projected.y < -1 || projected.y > 1) return null;
+      return { x: ((projected.x + 1) / 2) * canvas.width, y: ((1 - projected.y) / 2) * canvas.height };
+    };
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.font = `${PRINT_LABEL_FONT_PX * scale}px sans-serif`;
+    ctx.lineWidth = PRINT_LABEL_HALO_PX * scale;
+    ctx.strokeStyle = '#ffffff';
+    ctx.fillStyle = PRINT_WALL_COLOUR;
+    for (const { id, position } of rooms) {
+      const p = toPixel(position);
+      if (!p) continue;
+      ctx.strokeText(id, p.x, p.y);
+      ctx.fillText(id, p.x, p.y);
+    }
+
+    ctx.font = `bold ${PRINT_MARKER_FONT_PX * scale}px sans-serif`;
+    for (const { id, position } of markerLabels) {
+      const p = toPixel(position);
+      if (!p) continue;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, PRINT_MARKER_BADGE_PX * scale, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = PRINT_ROUTE_COLOUR;
+      ctx.lineWidth = scale;
+      ctx.stroke();
+      ctx.fillStyle = PRINT_ROUTE_COLOUR;
+      ctx.fillText(id, p.x, p.y);
+    }
+    return canvas.toDataURL('image/png');
+  }
+
+  /** Swaps every mesh of `root` for a flat, unlit copy of its own colour — no shading, shadows or glass reflections — for the printed floor plan's simpler style; restored once `render` returns. */
+  private withFlatMaterials<T>(root: Object3D, render: () => T): T {
+    const originals: [Mesh, Mesh['material']][] = [];
+    root.traverse((obj) => {
+      const mesh = obj as Mesh;
+      if (!mesh.isMesh) return;
+      const material = mesh.material as MeshStandardMaterial;
+      originals.push([mesh, mesh.material]);
+      mesh.material = new MeshBasicMaterial({
+        color: material.color.clone(),
+        transparent: material.transparent,
+        opacity: material.opacity,
+        depthWrite: material.depthWrite,
+      });
+    });
+    try {
+      return render();
+    } finally {
+      for (const [mesh, material] of originals) {
+        (mesh.material as MeshBasicMaterial).dispose();
+        mesh.material = material;
+      }
+    }
+  }
+
   private buildMarker({ position, colour, radius = ROUTE_MARKER_RADIUS }: RouteMarkerDot): Mesh {
     const mesh = new Mesh(new SphereGeometry(radius, 16, 16), new MeshBasicMaterial({ color: colour }));
     mesh.position.copy(position);
     return mesh;
   }
 
-  /** A tube mesh along straight segments between `points`, not a smoothed spline: a smoothed curve looks vague and can bow away from the corridor it's meant to follow, especially at a sharp turn. */
-  private buildTube(points: WorldPoint[]): Mesh {
+  /** A tube mesh along straight segments between `points`, not a smoothed spline: a smoothed curve looks vague and can bow away from the corridor it's meant to follow, especially at a sharp turn. `colour` defaults to the route's own on-screen colour; the print snapshot overrides it to plain black. */
+  private buildTube(points: readonly WorldPoint[], colour: string = ROUTE_COLOUR): Mesh {
     const lifted = points.map((p) => new Vector3(p.x, p.y + ROUTE_Y_OFFSET, p.z));
     const curve = new CurvePath<Vector3>();
     for (let i = 1; i < lifted.length; i++) curve.add(new LineCurve3(lifted[i - 1], lifted[i]));
     const geometry = new TubeGeometry(curve, Math.max(points.length * 2, 4), ROUTE_RADIUS, 8, false);
-    return new Mesh(geometry, new MeshBasicMaterial({ color: ROUTE_COLOUR }));
+    return new Mesh(geometry, new MeshBasicMaterial({ color: colour }));
   }
 
-  private rebuildRoute(points: WorldPoint[]): void {
+  private rebuildRoute(runs: readonly (readonly WorldPoint[])[]): void {
     this.growing = null;
     this.disposeSegments();
-    if (points.length < 2) return;
-    const mesh = this.buildTube(points);
-    this.scene.add(mesh);
-    this.segments.push(mesh);
+    for (const run of runs) {
+      if (run.length < 2) continue;
+      const mesh = this.buildTube(run);
+      this.scene.add(mesh);
+      this.segments.push(mesh);
+    }
   }
 
   private disposeSegments(): void {
@@ -425,7 +599,7 @@ export class Viewer {
    * recomputes frames fresh each time, and that's numerically unstable for a
    * straight-segment path with sharp corners).
    */
-  private startGrow(oldPoints: WorldPoint[], newPoints: WorldPoint[]): void {
+  private startGrow(oldPoints: readonly WorldPoint[], newPoints: readonly WorldPoint[]): void {
     this.settleGrowing();
     const tailFull = [oldPoints[oldPoints.length - 1], ...newPoints.slice(oldPoints.length)];
     if (tailFull.length < 2) return;

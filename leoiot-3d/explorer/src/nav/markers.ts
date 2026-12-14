@@ -1,7 +1,8 @@
 // Visual cues along a route: a left/right marker where the corridor bends
-// enough to matter, and an up/down marker where the route crosses to another
-// floor via the stairs (spec model3d/room-navigation). Each marker is shown
-// as a small, fully coloured dot on the route itself, with the same-coloured
+// enough to matter, an up/down marker where the route crosses to another
+// floor via the stairs, and an arrival marker at every stop before the
+// route's last one (spec model3d/room-navigation). Each marker is shown as a
+// small, fully coloured dot on the route itself, with the same-coloured
 // explanation in a side legend — `pointIndex` orders them along the route so
 // the legend lists them, and colours them, in the order you'd walk past them.
 
@@ -28,7 +29,23 @@ export interface StairMarker {
   readonly pointIndex: number;
 }
 
-export type RouteMarker = TurnMarker | StairMarker;
+export interface StopMarker {
+  readonly kind: 'stop';
+  /** The room reached — one of the route's stops, never its last (the destination, shown by selection, not a marker). */
+  readonly room: string;
+  readonly point: RoutePoint;
+  readonly pointIndex: number;
+  /**
+   * Whether this is the leg arriving at the room, rather than the leg
+   * leaving it retracing the same point as its own starting stub (App's
+   * `onScreenRoute` reinserts it there once arrival is confirmed) — false
+   * exactly when the stop is the very first point given, which an arrival
+   * never is (there's always at least the leg's own approach before it).
+   */
+  readonly arriving: boolean;
+}
+
+export type RouteMarker = TurnMarker | StairMarker | StopMarker;
 
 // Below this angle (degrees) between the incoming and outgoing direction, a bend is too gentle to call out.
 const TURN_THRESHOLD_DEG = 25;
@@ -64,23 +81,48 @@ export function turnMarkers(points: readonly RoutePoint[]): TurnMarker[] {
   return out;
 }
 
-/** An up/down marker at every point where the route crosses from one floor to the next. */
+/**
+ * The floor a crossing starting right after `from` actually lands the
+ * walker on — skipping any floor that's crossed straight through without
+ * stopping (its own single point, immediately followed by yet another
+ * crossing: the same "stairwell pass-through" a floor's print section can
+ * be, see routePrint.ts), so the instruction names the floor the walker
+ * will actually find themselves on, not one they pass through unnoticed.
+ */
+function landingFloor(points: readonly RoutePoint[], from: number): FloorId {
+  let i = from;
+  while (i + 1 < points.length && points[i + 1].floor !== points[i].floor) i++;
+  return points[i].floor;
+}
+
+/** An up/down marker at every point where the route crosses from one floor to the next, naming the floor actually landed on (see {@link landingFloor}). */
 export function stairMarkers(points: readonly RoutePoint[]): StairMarker[] {
   const out: StairMarker[] = [];
   for (let i = 0; i < points.length - 1; i++) {
     const cur = points[i], next = points[i + 1];
     if (cur.floor === next.floor) continue;
+    const toFloor = landingFloor(points, i + 1);
     const fromIdx = FLOOR_ORDER.indexOf(cur.floor as (typeof FLOOR_ORDER)[number]);
-    const toIdx = FLOOR_ORDER.indexOf(next.floor as (typeof FLOOR_ORDER)[number]);
+    const toIdx = FLOOR_ORDER.indexOf(toFloor as (typeof FLOOR_ORDER)[number]);
     if (fromIdx === -1 || toIdx === -1) continue; // the gym has no floor crossing
-    out.push({ kind: 'stairs', direction: toIdx < fromIdx ? 'up' : 'down', point: cur, toFloor: next.floor, pointIndex: i });
+    out.push({ kind: 'stairs', direction: toIdx < fromIdx ? 'up' : 'down', point: cur, toFloor, pointIndex: i });
   }
   return out;
 }
 
+/** An arrival marker at the point each of `stops` but the last (the destination) was reached — `points`' own `stopIndex` tags, set by {@link routeTo}. */
+export function stopMarkers(points: readonly RoutePoint[], stops: readonly string[]): StopMarker[] {
+  const out: StopMarker[] = [];
+  points.forEach((point, pointIndex) => {
+    if (point.stopIndex === undefined || point.stopIndex >= stops.length - 1) return;
+    out.push({ kind: 'stop', room: stops[point.stopIndex], point, pointIndex, arriving: pointIndex !== 0 });
+  });
+  return out;
+}
+
 /** All markers of a route, in the order you'd walk past them. */
-export function routeMarkers(points: readonly RoutePoint[]): RouteMarker[] {
-  return [...turnMarkers(points), ...stairMarkers(points)].sort((a, b) => a.pointIndex - b.pointIndex);
+export function routeMarkers(points: readonly RoutePoint[], stops: readonly string[]): RouteMarker[] {
+  return [...turnMarkers(points), ...stairMarkers(points), ...stopMarkers(points, stops)].sort((a, b) => a.pointIndex - b.pointIndex);
 }
 
 // A categorical palette distinct from the route's own colour (`#2ecc71` in
