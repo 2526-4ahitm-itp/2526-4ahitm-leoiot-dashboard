@@ -1,6 +1,6 @@
 import './ui/styles.css';
 import { App } from './app';
-import { roomFromAddress } from './core/roomAddress';
+import { addressAction } from './core/roomAddress';
 import { RoomStore } from './core/store';
 import { connectBroker } from './live/broker';
 import { LoadError, loadModels, type Model, type ViewId } from './scene/models';
@@ -52,9 +52,11 @@ async function load(): Promise<void> {
   }
   loading.hide();
   const app = new App(viewer, models, store, controls, panel, navigation, routeLegend, heatmapLegend, routePrint, watermark);
-  // `/3d/?room=<id>` opens that room once the models are there (spec platform/room-links)
-  const room = roomFromAddress(location.search);
-  if (room !== null) app.openRoom(room);
+  // `/3d/?room=<id>` opens that room once the models are there (spec platform/room-links);
+  // `/3d/?navigate=<id>` starts the route to it instead and wins (spec model3d/room-navigation)
+  const action = addressAction(location.search);
+  if (action?.kind === 'navigate') app.navigateFromAddress(action.room);
+  else if (action?.kind === 'open') app.openRoom(action.room);
 }
 
 loading.onRetry = () => void load();
