@@ -229,23 +229,6 @@ body,
   display: none;
 }
 
-@media (max-width: 600px) {
-  .floor-steps {
-    bottom: 12px;
-    gap: 8px;
-  }
-
-  .floor-step {
-    padding: 11px 16px;
-    font-size: 15px;
-  }
-
-  .nav {
-    top: 8px;
-    left: 8px;
-  }
-}
-
 /* Info panel */
 .panel {
   position: fixed;
@@ -487,12 +470,6 @@ body,
   border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
-@media (max-width: 600px) {
-  .side-right {
-    right: 8px;
-  }
-}
-
 /* Loading screen and load error */
 .overlay {
   position: fixed;
@@ -531,13 +508,66 @@ body,
   color: var(--warn);
 }
 
-@media (max-width: 600px) {
-  .panel {
-    top: 8px;
-    right: 8px;
+/* Controls of the phone layout only */
+.route-legend-arrow,
+.bar-floor-field {
+  display: none;
+}
+
+/* The phone layout's floor popup, over the whole screen */
+.floor-picker {
+  width: min(280px, calc(100vw - 32px));
+  padding: 0;
+  color: var(--text);
+  background: #1c1e22;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.floor-picker::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.floor-picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+}
+
+.floor-picker-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.floor-picker .button {
+  min-height: 48px;
+  font-size: 16px;
+}
+
+/* Phone layout (spec model3d/phone-layout): portrait and landscape phones.
+   Same query as PHONE_QUERY in ui/phone.ts; change both together.
+   --bar-height: height of the button bar, from controls.ts. */
+@media (max-width: 600px), (max-height: 500px) {
+  :root {
+    /* Top of what sits below the search box: 8 px + the box (44 + 2 × 6 + 2 px) + 8 px */
+    --below-search: 74px;
   }
 
-  /* No room for a side bar: back to a wrapping bar at the bottom */
+  /* Tap targets at least 44 × 44 px */
+  .button,
+  .panel-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .button {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+
+  /* Buttons: one row at the bottom, floor field | Reset View | Temperature | CO2; the floor field
+     replaces the view buttons and opens the floor popup */
   .bar {
     left: 50%;
     top: auto;
@@ -546,20 +576,193 @@ body,
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 8px 16px;
+    gap: 4px;
     width: max-content;
     max-width: calc(100vw - 16px);
+    max-height: none;
+    overflow: visible;
+    padding: 4px;
+  }
+
+  /* Tight enough for one row at 360 px with the longest floor name ("Ground floor ▾") */
+  .bar .button {
+    padding: 6px 5px;
   }
 
   .bar-group {
     flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: center;
+    gap: 4px;
   }
 
-  .button {
-    padding: 6px 9px;
-    font-size: 13px;
+  .bar-views {
+    display: none;
+  }
+
+  .bar-floor-field {
+    display: flex;
+    order: -1;
+  }
+
+  .bar-reset {
+    order: -1;
+  }
+
+  /* Search box always open at the top, no toggle; field, Go and Clear in one row */
+  .nav {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    max-width: 420px;
+    z-index: 2;
+  }
+
+  .nav-toggle {
+    display: none;
+  }
+
+  .nav-panel,
+  .nav-panel[hidden] {
+    position: relative;
+    display: flex;
+    gap: 6px;
+    width: auto;
+    margin-top: 0;
+    padding: 6px;
+  }
+
+  .nav-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  .nav-actions {
+    gap: 6px;
+    margin-top: 0;
+  }
+
+  /* Suggestions and errors lie over what is below while shown, so the box keeps its height */
+  .nav-suggestions,
+  .nav-error {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    margin: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .nav-suggestions:empty {
+    display: none;
+  }
+
+  .nav-error {
+    padding: 8px 10px;
+  }
+
+  .nav-suggestion {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  /* Info panel below the search box, clear of the button bar; "Navigate here" in its title row */
+  .panel {
+    top: var(--below-search);
+    right: 8px;
+    width: min(300px, calc(100vw - 16px));
+    max-height: calc(100vh - var(--below-search) - var(--bar-height, 0px) - 16px);
+    overflow-y: auto;
+    padding-top: 4px;
+  }
+
+  .panel-navigate {
+    position: absolute;
+    top: 4px;
+    right: 64px;
+    width: auto;
+    margin: 0;
+  }
+
+  /* Previous/Next floor above the button bar */
+  .floor-steps {
+    bottom: calc(var(--bar-height, 0px) + 16px);
+    gap: 8px;
+  }
+
+  .floor-step {
+    padding: 8px 12px;
+    font-size: 15px;
+  }
+
+  /* The value labels carry the numbers; the scale would cover the model */
+  .heatmap-legend {
+    display: none;
+  }
+
+  /* The right-hand column holds nothing else here: the route list is placed on its own */
+  .side-right {
+    display: contents;
+  }
+
+  /* Route list in the info panel's place (a route on a phone does not show the panel) */
+  .route-legend {
+    position: fixed;
+    top: var(--below-search);
+    right: 8px;
+    width: min(300px, calc(100vw - 16px));
+    /* Clear of the floor steps above the bar: 8 + 44 + 8 + 8 px */
+    max-height: calc(100vh - var(--below-search) - var(--bar-height, 0px) - 68px);
+    gap: 4px;
+    padding: 0 14px 10px;
+  }
+
+  /* The sections scroll, ▴ above them stays put */
+  .route-legend-sections {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .route-legend-print {
+    display: none;
+  }
+
+  .route-legend-arrow {
+    display: block;
+    align-self: center;
+    min-width: 88px;
+    font-size: 18px;
+    line-height: 1;
+  }
+
+  .route-legend-collapse {
+    flex: 0 0 auto;
+    width: 100%;
+    background: none;
+    border: 0;
+  }
+
+  .route-legend-expand {
+    display: none;
+  }
+
+  /* Collapsed (the start of every route): only ▾ */
+  .route-legend-collapsed {
+    width: auto;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+
+  .route-legend-collapsed > :not(.route-legend-expand) {
+    display: none;
+  }
+
+  .route-legend-collapsed .route-legend-expand {
+    display: block;
+    background: var(--surface);
   }
 }
 

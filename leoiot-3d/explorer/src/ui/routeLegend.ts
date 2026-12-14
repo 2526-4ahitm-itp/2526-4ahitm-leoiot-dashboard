@@ -3,6 +3,9 @@
 // per floor so markers already seen on an earlier floor stay visible and
 // clearly separated as more of the route is revealed (spec model3d/room-navigation).
 // Its "Print route" button prints the whole route (ui/routePrint.ts).
+// In the phone layout it is a list below the search box instead, listing the
+// whole route, opened with ▾ and collapsed again with ▴ (spec model3d/phone-layout);
+// the arrows are hidden by CSS outside the phone layout.
 
 import { el } from './dom';
 import { strings } from './strings';
@@ -21,18 +24,27 @@ export class RouteLegend {
   readonly element = el('div', 'route-legend');
   private readonly sections = el('div', 'route-legend-sections');
   private readonly printButton = el('button', 'button route-legend-print', strings.navigation.print);
+  private readonly collapseButton = el('button', 'button route-legend-arrow route-legend-collapse', '▴');
+  private readonly expandButton = el('button', 'button route-legend-arrow route-legend-expand', '▾');
 
   onPrint: () => void = () => undefined;
+  /** The user tapped ▾ or ▴. */
+  onToggle: () => void = () => undefined;
 
   constructor() {
     this.element.hidden = true;
     this.printButton.addEventListener('click', () => this.onPrint());
-    this.element.append(this.sections, this.printButton);
+    this.collapseButton.setAttribute('aria-label', strings.navigation.collapseSheet);
+    this.expandButton.setAttribute('aria-label', strings.navigation.expandSheet);
+    this.collapseButton.addEventListener('click', () => this.onToggle());
+    this.expandButton.addEventListener('click', () => this.onToggle());
+    this.element.append(this.collapseButton, this.sections, this.printButton, this.expandButton);
   }
 
-  /** Replaces the shown sections; hides the legend entirely when no route is active. */
-  update(sections: readonly LegendSection[], routeActive: boolean): void {
+  /** Replaces the shown sections; hides the legend entirely when no route is active. `collapsed` leaves only ▾ (phone layout). */
+  update(sections: readonly LegendSection[], routeActive: boolean, collapsed = false): void {
     this.element.hidden = !routeActive;
+    this.element.classList.toggle('route-legend-collapsed', collapsed);
     this.sections.hidden = sections.length === 0;
     this.sections.replaceChildren(
       ...sections.map(({ title, entries }) => {

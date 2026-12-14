@@ -9,10 +9,11 @@ Issue #207 asks for the 3D explorer to be fully usable on a phone. So far it was
 - A **phone layout** applies when the viewport is at most 600 px wide or at most 500 px high, so it covers portrait (360 × 740) and landscape (740 × 360) phones but not tablets (768 × 1024). Larger screens keep today's layout unchanged.
 - In the phone layout no two controls overlap, the page never scrolls horizontally, every control has a tap target of at least 44 × 44 px, and at least half of the screen shows the building model while a heatmap and a route are active and a room is selected.
 - The heatmap colour scale is **not shown** in the phone layout. The room labels already carry each value and the stale marker.
-- The route legend becomes a **sheet above the button bar** in the phone layout, listing **the whole route at once**: every floor's turns and stairs, one section per floor in the building's order. It is open when the route starts, with Previous/Next floor hidden. A ▾ arrow at its top collapses it; then only a ▴ arrow remains above the bar, Previous/Next floor appear and the route is followed in the model floor by floor. ▴ opens the sheet again. No "Print route" on phones. Larger screens keep today's legend, revealed floor by floor.
+- The buttons form **one row at the bottom** in the phone layout: a **floor field**, Reset View, Temperature and CO2. The floor field names the shown floor and opens a **popup** over the screen to choose Gym, Floor 2, Floor 1, Ground floor or Basement (listed top to bottom, the basement at the bottom).
+- The **search box is always open** at the top in the phone layout (field, Go, Clear in one row); there is no "Navigate to a room" button there. The info panel sits below it.
+- The route legend becomes a **collapsible list below the search box** in the phone layout, listing **the whole route at once**: every floor's turns and stairs, one section per floor in the building's order. It is **collapsed when the route starts** (the green route line in the model comes first); ▾ opens it, ▴ collapses it. Previous/Next floor stay shown either way. No "Print route" on phones. Larger screens keep today's legend, revealed floor by floor.
 - Starting navigation on a phone highlights the destination but **does not open its info panel** (no room for both). Selecting any room, the destination included, ends the navigation and shows that room's info panel.
-- The info panel **minimises to a one-line bar** (room id and an expand control) when the navigation panel is opened in the phone layout; tapping the bar, or selecting another room, expands it again. While the info panel is expanded, the navigation toggle shrinks to an arrow icon (➤) so both fit at the top.
-- The floor-step buttons sit above the button bar instead of on it.
+- The floor-step buttons sit above the button row instead of on it.
 - The room id behind the model (watermark) is **not shown** in the phone layout; on a narrow portrait screen it was squeezed into tall, thin glyphs.
 - The start camera, and Reset View, are **25 % closer** in the phone layout (same direction and target, 75 % of the distance), so the building appears larger. Floor views keep moving nothing, as today.
 - Not in this change: a different layout for tablets, gestures beyond what the camera controls already support, or changes to the route, the heatmap colours or the print sheet.
@@ -21,7 +22,7 @@ Issue #207 asks for the 3D explorer to be fully usable on a phone. So far it was
 
 ### New Capabilities
 
-- `model3d/phone-layout`: when the phone layout applies and how the explorer's controls are arranged and behave in it (overlap, tap size, share of the screen for the model, route legend, info panel, navigation toggle, floor steps, no room-number watermark).
+- `model3d/phone-layout`: when the phone layout applies and how the explorer's controls are arranged and behave in it (overlap, tap size, share of the screen for the model, button row and floor popup, search box, route legend, info panel, floor steps, no room-number watermark).
 
 ### Modified Capabilities
 
@@ -35,9 +36,8 @@ Depends on the sync of `model3d-building-explorer` into `openspec/specs/model3d/
 ## Impact
 
 - `leoiot-3d/explorer/src/ui/styles.css`: one phone media query (`(max-width: 600px), (max-height: 500px)`) replacing the two `max-width: 600px` blocks; tap sizes, top row, floor steps above the bar, right-hand column.
-- `leoiot-3d/explorer/src/ui/heatmapLegend.ts`, `routeLegend.ts`: the scale hidden in the phone layout; the route legend becomes a sheet with ▾/▴ arrows and hides "Print route" there.
-- `leoiot-3d/explorer/src/ui/panel.ts`, `navigation.ts`: minimised panel bar; icon-only toggle while the panel is expanded.
-- `leoiot-3d/explorer/src/app.ts`: in the phone layout the route legend is built from all markers of the route, not only the visible floors; panel minimises when navigation opens; starting navigation on a phone does not show the info panel; floor steps hidden while the sheet is open.
+- `leoiot-3d/explorer/src/ui/heatmapLegend.ts`, `routeLegend.ts`: the scale hidden in the phone layout; the route legend becomes a collapsible list with ▾/▴ arrows and hides "Print route" there.
+- `leoiot-3d/explorer/src/app.ts`: in the phone layout the route legend is built from all markers of the route, not only the visible floors; the list starts collapsed; starting navigation on a phone does not show the info panel.
 - `leoiot-3d/explorer/src/ui/roomWatermark.ts`: draws nothing in the phone layout.
 - `leoiot-3d/explorer/src/scene/viewer.ts`: `resetCamera` uses 75 % of `START_OFFSET` in the phone layout.
 - `leoiot-3d/explorer/src/ui/strings.ts`: texts for the collapse and expand controls.

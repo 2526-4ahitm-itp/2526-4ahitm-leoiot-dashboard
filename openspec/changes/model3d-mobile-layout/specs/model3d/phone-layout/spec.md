@@ -20,52 +20,74 @@ The explorer SHALL use the phone layout whenever its viewport is at most 600 px 
 - **THEN** the phone layout is still used and the floor, the heatmap and the route are still shown
 
 ### Requirement: Controls do not overlap on a phone
-In the phone layout no two controls SHALL overlap: the navigation toggle and panel, the info panel, the view, heatmap and Reset View buttons, the Previous/Next floor buttons and the route sheet. The page SHALL NOT scroll horizontally, and every button SHALL be reachable without scrolling the page.
+In the phone layout no two controls SHALL overlap: the search box, the info panel, the button row, the Previous/Next floor buttons and the route list. The page SHALL NOT scroll horizontally, and every button SHALL be reachable without scrolling the page.
 
 #### Scenario: Everything on at once, portrait
-- **WHEN** at 360 × 740 px a floor view with a heatmap and an active route crossing several floors is shown, with the sheet open and with it collapsed, and separately with a selected room's info panel
+- **WHEN** at 360 × 740 px a floor view with a heatmap and an active route crossing several floors is shown, with the route list collapsed and with it open, and separately with a selected room's info panel
 - **THEN** no two controls overlap, the page width equals the viewport width and every button can be reached
 
 #### Scenario: Everything on at once, landscape
 - **WHEN** the same state is shown at 740 × 360 px
 - **THEN** no two controls overlap, the page width equals the viewport width and every button can be reached
 
-#### Scenario: Floor steps and floor buttons
-- **WHEN** a route is active in the phone layout and its sheet is collapsed
-- **THEN** "Previous floor" and "Next floor" are shown above the view buttons, not on top of them
-
 ### Requirement: Controls are large enough to tap
 In the phone layout every button and other control the user can tap SHALL have a tap target of at least 44 × 44 px.
 
 #### Scenario: Tapping a floor button
 - **WHEN** the explorer is shown at 360 × 740 px
-- **THEN** each view button, heatmap button, Reset View, the navigation toggle, the Previous/Next floor buttons, the route sheet's arrows and the info panel's close and expand controls are at least 44 × 44 px
+- **THEN** each heatmap button, Reset View, the floor field and each choice in its popup, the search field, "Go", "Clear", the Previous/Next floor buttons, the route list's arrows and the info panel's close control are at least 44 × 44 px
 
 ### Requirement: The building model keeps most of a phone screen
-In the phone layout, while a heatmap is shown and either a route is active with its sheet collapsed or a room is selected with its info panel expanded, the controls together SHALL cover at most half of the viewport, so that at least half of it shows the building model.
+In the phone layout, while a heatmap and a route with its list collapsed are shown, or while a room's info panel is shown, the controls together SHALL cover at most half of the viewport, so that at least half of it shows the building model.
 
 #### Scenario: Busy phone screen
-- **WHEN** at 360 × 740 px and at 740 × 360 px a heatmap is on and a route is active with its sheet collapsed, or a heatmap is on and a room's info panel is expanded
+- **WHEN** at 360 × 740 px and at 740 × 360 px a heatmap is on and a route is active with its list collapsed, or a room's info panel is shown
 - **THEN** in both cases the controls cover at most half of the viewport's area
 
-### Requirement: The route legend on a phone is a sheet listing the whole route
-In the phone layout the route legend of `model3d/room-navigation` SHALL be a sheet above the button bar. It SHALL list every turn and stairs marker of the whole active route, not only those of the floors revealed so far, still in one section per floor in the building's own top-to-bottom order and with each marker in the colour of its dot on the route. When a route starts the sheet SHALL be open; while it is open, "Previous floor" and "Next floor" SHALL NOT be shown. A downward arrow at the sheet's top SHALL collapse it; collapsed, only an upward arrow above the button bar remains, together with "Previous floor" and "Next floor", so the route can be followed in the model. The upward arrow SHALL open the sheet again. The sheet stays as the user left it while the route is active, also when the phone is rotated. The "Print route" button SHALL NOT be shown in the phone layout. The 3D view SHALL still reveal the route floor by floor, and the layout for larger screens SHALL keep revealing the legend floor by floor.
+### Requirement: The buttons form one row at the bottom on a phone, the floors in a popup
+In the phone layout the heatmap buttons, Reset View and a floor field SHALL form one row at the bottom of the screen, from left to right: floor field, "Reset View", "Temperature", "CO2"; the separate view buttons of the larger layout SHALL NOT be shown. The floor field SHALL name the shown view, or "Floors" while the whole building is shown. Tapping it SHALL open a popup over the screen listing "Gym", "Floor 2", "Floor 1", "Ground floor" and "Basement" from top to bottom, the shown one marked. Choosing one SHALL show that view and close the popup; tapping beside the popup or pressing Escape SHALL close it without a change.
+
+#### Scenario: Button row
+- **WHEN** the explorer is shown at 360 × 740 px or at 740 × 360 px with any view
+- **THEN** the floor field, "Reset View", "Temperature" and "CO2" are shown in one row at the bottom in this order, and no other view button is shown
+
+#### Scenario: Choosing a floor
+- **WHEN** in the phone layout the user taps the floor field and then "Floor 2"
+- **THEN** the popup closes, Floor 2 is shown and the floor field reads "Floor 2"
+
+#### Scenario: Closing the popup without a choice
+- **WHEN** the popup is open and the user taps beside it
+- **THEN** the popup closes and the shown view does not change
+
+### Requirement: The search box is always shown on a phone
+In the phone layout the room search of `model3d/room-navigation` SHALL always be open at the top of the screen, with its field, "Go" and "Clear" in one row; the "Navigate to a room" button that opens it on a larger screen SHALL NOT be shown. The info panel of a selected room SHALL be shown below the search box. Suggestions and error messages of the search MAY lie over the controls below it while they are shown.
+
+#### Scenario: Opening the explorer on a phone
+- **WHEN** the explorer is opened at 360 × 740 px
+- **THEN** the search field, "Go" and "Clear" are shown at the top without tapping anything, and no "Navigate to a room" button is shown
+
+#### Scenario: Selecting a room on a phone
+- **WHEN** in the phone layout the user selects room 105
+- **THEN** its info panel is shown below the search box, not overlapping it
+
+### Requirement: The route legend on a phone is a collapsible list of the whole route
+In the phone layout the route legend of `model3d/room-navigation` SHALL be a list below the search box, in the place of the info panel (which a route on a phone does not show). It SHALL list every turn and stairs marker of the whole active route, not only those of the floors revealed so far, still in one section per floor in the building's own top-to-bottom order and with each marker in the colour of its dot on the route. When a route starts the list SHALL be collapsed, so the route itself is seen in the model first: only a downward arrow (▾) is shown. The downward arrow SHALL open the list; an upward arrow (▴) at its top SHALL collapse it again. The list stays as the user left it while the route is active, also when the phone is rotated; a new route starts collapsed. "Previous floor" and "Next floor" SHALL be shown above the button row whenever the route has a floor before or after the shown one, whether the list is open or not, without overlapping it. The "Print route" button SHALL NOT be shown in the phone layout. The 3D view SHALL still reveal the route floor by floor, and the layout for larger screens SHALL keep its legend unchanged, revealed floor by floor.
 
 #### Scenario: Route across three floors on a phone
 - **WHEN** in the phone layout the user starts navigation to a room whose route crosses the ground floor, Floor 1 and Floor 2
-- **THEN** the sheet opens with one section each for Floor 2, Floor 1 and the ground floor, listing all their turn and stairs markers, no "Previous floor"/"Next floor" is shown, and the 3D view shows the route's first floor only
+- **THEN** the route's first floor is shown with the route, the list is collapsed to its downward arrow, and "Next floor" is shown
 
-#### Scenario: Collapsing the sheet
-- **WHEN** the sheet is open and the user taps the downward arrow at its top
-- **THEN** the sheet closes, an upward arrow remains above the button bar, and "Previous floor"/"Next floor" are shown for walking the route floor by floor
+#### Scenario: Opening the list
+- **WHEN** the list is collapsed and the user taps the downward arrow
+- **THEN** the list opens with one section each for Floor 2, Floor 1 and the ground floor, listing all their turn and stairs markers, and "Previous floor"/"Next floor" stay shown
 
-#### Scenario: Opening the sheet again
-- **WHEN** the sheet is collapsed and the user taps the upward arrow
-- **THEN** the sheet opens again with the whole route, and "Previous floor"/"Next floor" are hidden
+#### Scenario: Collapsing the list
+- **WHEN** the list is open and the user taps the upward arrow at its top
+- **THEN** only the downward arrow remains
 
 #### Scenario: No printing on a phone
 - **WHEN** a route is active in the phone layout
-- **THEN** the sheet has no "Print route" button
+- **THEN** no "Print route" button is shown
 
 #### Scenario: Larger screen unchanged
 - **WHEN** a route across several floors is active outside the phone layout
@@ -84,26 +106,7 @@ In the phone layout, starting navigation to a room SHALL select and highlight th
 
 #### Scenario: Clicking the destination during navigation
 - **WHEN** in the phone layout a route to room 105 is active and the user selects room 105
-- **THEN** the route ends, its sheet and the floor steps disappear, and the info panel of room 105 is shown
-
-### Requirement: The info panel makes room for the navigation on a phone
-In the phone layout, opening the navigation panel SHALL minimise the info panel of a selected room to a one-line bar showing the room id and a control to expand it; tapping that control SHALL expand the panel again, and selecting another room SHALL show that room's panel expanded. The room SHALL stay selected while its panel is minimised. While the info panel is expanded, the navigation toggle SHALL be shown as an arrow icon (➤) only, with its full name kept as its accessible name.
-
-#### Scenario: Opening the navigation with a room selected
-- **WHEN** in the phone layout room 105 is selected and the user opens the navigation panel
-- **THEN** the info panel shrinks to a bar reading "105" with an expand control, room 105 stays highlighted, and the navigation panel does not overlap the bar
-
-#### Scenario: Expanding the panel again
-- **WHEN** the info panel is minimised and the user taps its expand control
-- **THEN** the full info panel of the room is shown again
-
-#### Scenario: Selecting another room while minimised
-- **WHEN** the info panel of room 105 is minimised and the user selects room 106
-- **THEN** the info panel of room 106 is shown expanded
-
-#### Scenario: Toggle beside an expanded panel
-- **WHEN** in the phone layout a room's info panel is expanded
-- **THEN** the navigation toggle shows only the arrow icon ➤, next to the panel without overlapping it, and is announced as "Navigate to a room"
+- **THEN** the route ends, its list and the floor steps disappear, and the info panel of room 105 is shown
 
 ### Requirement: No room number behind the model on a phone
 In the phone layout the room id behind the building model (the watermark of `model3d/room-navigation`) SHALL NOT be shown, neither for an active route's destination nor for a selected room. Outside the phone layout it SHALL be shown as before.

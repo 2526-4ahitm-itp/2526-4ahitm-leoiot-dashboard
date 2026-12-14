@@ -24,9 +24,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { roomOf } from './names';
 import type { WorldPoint } from '../nav/route';
+import { isPhone } from '../ui/phone';
 
 // Start camera relative to the centre of the whole building (legacy: (100, 80, 100))
 const START_OFFSET = new Vector3(100, 80, 100);
+// The phone layout starts closer, so the building appears larger on a small screen (spec model3d/building-viewer)
+const PHONE_START_SCALE = 0.75;
 // A pointer that moved further than this between down and up was a drag, not a click
 const CLICK_TOLERANCE_PX = 5;
 // Lifts the drawn route clear of the floor slab it's drawn on, to avoid z-fighting.
@@ -133,8 +136,10 @@ export class Viewer {
     this.resetCamera();
   }
 
+  /** Back to the start camera: after loading and on Reset View; rotating a phone does not call it. */
   resetCamera(): void {
-    this.camera.position.copy(this.startTarget).add(START_OFFSET);
+    const offset = START_OFFSET.clone().multiplyScalar(isPhone() ? PHONE_START_SCALE : 1);
+    this.camera.position.copy(this.startTarget).add(offset);
     this.controls.target.copy(this.startTarget);
     this.controls.update();
   }

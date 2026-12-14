@@ -7,11 +7,11 @@ The explorer (`leoiot-3d/explorer`) puts its controls into fixed-position overla
 - `.bar` left, vertically centred: heatmap buttons, Reset View, Gym, the floor buttons.
 - `.side-right` right, vertically centred: heatmap legend above route legend.
 
-Two `@media (max-width: 600px)` blocks in `src/ui/styles.css` move `.bar` to a wrapping bar at the bottom and shrink paddings. Measured from the CSS at 360 × 740: the floor steps (bottom 12 px) sit inside the bar (bottom 8 px, about 84 px high); the toggle (left 8 px, about 150 px wide) and the panel (from x ≈ 52 px) overlap; the right-hand column (about 150 × 230 px for the scale alone) covers the middle of the model. At 740 × 360 none of the phone rules apply.
+Three `@media (max-width: 600px)` blocks in `src/ui/styles.css` move `.bar` to a wrapping bar at the bottom and shrink paddings. Measured from the CSS at 360 × 740: the floor steps (bottom 12 px) sit inside the bar (bottom 8 px, about 84 px high); the toggle (left 8 px, about 150 px wide) and the panel (from x ≈ 52 px) overlap; the right-hand column (about 150 × 230 px for the scale alone) covers the middle of the model. At 740 × 360 none of the phone rules apply.
 
 The route legend is built in `App.render` from `visibleRouteMarkers()`, the markers of the floors shown so far; marker colours are assigned from the full route, so they stay stable.
 
-Decisions for issue #207, made by Jonas Leitner (assignee) on 2026-11-30: phone = width ≤ 600 px or height ≤ 500 px; heatmap scale hidden on phones; route legend lists the whole route on phones, opens with the route and can be collapsed; Print hidden on phones; info panel minimises when navigation opens; tap targets ≥ 44 px; the model keeps ≥ 50 % of the screen.
+Decisions for issue #207, made by Jonas Leitner (assignee) on 2026-11-30: phone = width ≤ 600 px or height ≤ 500 px; heatmap scale hidden on phones; route legend lists the whole route on phones, collapsed when the route starts and opened on demand; Print hidden on phones; buttons as one row at the bottom with the floors in a popup; search box always open; tap targets ≥ 44 px; the model keeps ≥ 50 % of the screen.
 
 ## Goals / Non-Goals
 
@@ -20,59 +20,70 @@ Decisions for issue #207, made by Jonas Leitner (assignee) on 2026-11-30: phone 
 - Keep the larger-screen layout pixel-identical.
 
 **Non-Goals:**
-- A tablet layout, a bottom sheet, swipe gestures.
+- A tablet layout, swipe gestures.
 - Any change to the route, markers, heatmap colours or the print sheet.
 
 ## Decisions
 
 ### D1. One breakpoint, in CSS and in JS from the same query
 
-`PHONE_QUERY = '(max-width: 600px), (max-height: 500px)'` lives in one module (`src/ui/phone.ts`). CSS uses the same query in one `@media` block that replaces both `max-width: 600px` blocks. JS uses `matchMedia(PHONE_QUERY)` and its `change` event where behaviour, not only styling, differs (route legend content, panel minimising). `App` re-renders on `change`, so rotating keeps the view, heatmap, selection and route (they live in `App`'s state, not in the DOM).
+`PHONE_QUERY = '(max-width: 600px), (max-height: 500px)'` lives in one module (`src/ui/phone.ts`). CSS uses the same query in one `@media` block that replaces the `max-width: 600px` blocks. JS uses `matchMedia(PHONE_QUERY)` and its `change` event where behaviour, not only styling, differs (route legend content, info panel during a route). `App` re-renders on `change`, so rotating keeps the view, heatmap, selection and route (they live in `App`'s state, not in the DOM).
 
 Alternative: a CSS-only solution. Rejected: the route legend's content (all markers vs revealed markers) is decided in `App`.
 
 ### D2. Phone layout grid
 
+Revised twice on 2026-11-30/12-01 after Jonas Leitner tried it: search box always open, route list collapsed at the start, and the buttons as one row at the bottom with the floors in a popup.
+
 ```
-portrait, room selected         portrait, route (sheet collapsed)   landscape, room selected
+portrait, room selected         portrait, route (list collapsed)    landscape, route (list open)
 ┌────────────────────────┐      ┌────────────────────────┐          ┌──────────────────────────────────────┐
-│[➤] ┌─────────────────┐ │      │[Navigate to a room]    │          │[➤]                ┌────────────────┐ │
-│    │ 105           × │ │      │                        │          │                   │ 105          × │ │
-│    │ CO₂ …  Temp …   │ │      │     model + route      │          │  model            │ CO₂ … Temp …   │ │
-│    └─────────────────┘ │      │                        │          │                   └────────────────┘ │
-│        model           │      │  [Prev ↓]   [Next ↑]   │          │[Temp][CO2][Reset][Gym][U][E][1][2]   │
-│                        │      │           ▴            │          └──────────────────────────────────────┘
-│ [Temp][CO2][Reset][Gym]│      │ [Temp][CO2][Reset][Gym]│
-│ [U][E][1][2]           │      │ [U][E][1][2]           │
+│[search……… ][Go][Clear] │      │[search……… ][Go][Clear] │          │[search…………………][Go][Clear]            │
+│ ┌─────────────────────┐│      │              [   ▾   ] │          │                   ┌───── ▴ ────────┐ │
+│ │105 [Navigate here] ×││      │                        │          │                   │FLOOR 2 …       │ │
+│ │CO₂ …  Temp …        ││      │     model + route      │          │   model           └────────────────┘ │
+│ └─────────────────────┘│      │                        │          │        [Previous ↓] [Next ↑]         │
+│        model           │      │  [Previous ↓] [Next ↑] │          │  [Floor 1 ▾][Reset][Temperature][CO2]│
+│[Fl ▾][Reset][Temp][CO2]│      │[Fl ▾][Reset][Temp][CO2]│          └──────────────────────────────────────┘
 └────────────────────────┘      └────────────────────────┘
+
+floor popup (modal <dialog>, backdrop over the screen)
+┌──────────────────┐
+│ Choose a floor   │
+│ [ Gym          ] │
+│ [ Floor 2      ] │
+│ [ Floor 1      ] │
+│ [ Ground floor ] │
+│ [ Basement     ] │
+└──────────────────┘
 ```
 
-- `.bar` stays a bottom bar (one row in landscape, two in portrait), buttons ≥ 44 px high, short floor labels are not introduced (texts unchanged).
-- `.floor-steps` are positioned above `.bar`. The bar's height is not fixed, so it is published as a CSS custom property `--bar-height` from a `ResizeObserver` on `.bar` and the floor steps use `bottom: calc(var(--bar-height) + 8px)`.
-- Top row: the toggle (icon-only while the panel is expanded, D4) left, the panel to its right with `left` set past the toggle, so they never overlap.
-- The route legend leaves `.side-right` in the phone layout and becomes a sheet directly above `.bar` (D3); `.side-right` holds nothing else there, since the scale is hidden.
+- `.bar` is one row at the bottom, centred, from left to right: floor field, Reset View, Temperature, CO2 (CSS `order`, so the DOM and the larger layout stay as they are). The view buttons of the larger layout (`.bar-views`) are hidden; the floor field (`.bar-floor-field`, hidden outside the phone layout) names the shown view ("Floors" for the whole building) and opens a modal `<dialog>` with Gym, Floor 2, Floor 1, Ground floor, Basement from top to bottom (the basement at the bottom, as in the building). `showModal()` gives the backdrop, Escape and focus handling; a click on the dialog element itself (its backdrop) closes it. Paddings are tight enough that the longest name ("Ground floor ▾") keeps one row at 360 px (measured 337 px of 344 px). Buttons ≥ 44 px, popup choices 48 px.
+- The bar's height is published from a `ResizeObserver` on `.bar` as `--bar-height`.
+- Search box at the top: `.nav-panel` is always shown (the `hidden` attribute is overridden by CSS), the toggle hidden; field, Go and Clear in one row of 44 px, at most 420 px wide. Suggestions and the error message lie over what is below (absolutely positioned) while shown, so the box has a fixed height and what is below can be placed by it.
+- Info panel below the search box, right-aligned, width `min(300px, 100vw - 16px)`; "Navigate here" moves into its title row to save height. Its `max-height` keeps it clear of the bar; it scrolls inside if needed.
+- Previous/Next floor centred directly above the bar.
+- `.side-right` holds nothing in the phone layout (`display: contents`): the scale is hidden and the route legend is placed on its own (D3).
 
 ### D3. Route legend on phones
 
-`App` builds the legend from `phone ? allRouteMarkers() : visibleRouteMarkers()`; both share the colour assignment from the full route, and grouping stays `routeLegendSections`. In the phone layout CSS turns `.route-legend` into a sheet fixed above `.bar` (`bottom: var(--bar-height)`, full width, `max-height` about half the viewport, scrolling inside). `RouteLegend` gets a ▾ button at its top and a ▴ button shown only when collapsed (both ≥ 44 px, texts in `strings.ts` as accessible names), and a `collapsed` state with `onToggle`. `App` keeps `routeSheetOpen`, sets it to true on every new route, and passes it to `Navigation` so the floor steps are hidden while the sheet is open in the phone layout. The state lives in `App`, so it survives rotation. Print hidden by CSS in the phone layout.
+`App` builds the legend from `legendMarkers(route, view, phone)` (`src/nav/legend.ts`): all markers in the phone layout, the revealed ones otherwise, both with the colours of the full route; grouping stays `routeLegendSections`. In the phone layout CSS places `.route-legend` where the info panel would be (a route on a phone does not show it, D4), same width; its sections scroll inside it, its `max-height` keeps it clear of the floor steps above the bar. `RouteLegend` has a ▴ button at its top (collapse) and a ▾ button shown only when collapsed (expand), both ≥ 44 px with accessible names from `strings.ts`, a `collapsed` flag and `onToggle`. `App.routeSheetOpen` is false on every new route, so the route is seen first; it lives in `App` and survives rotation. Previous/Next floor are shown independent of it. Print hidden by CSS.
 
 ```
-open                                collapsed
-├────────── ▾ ──────────┤           │ [Prev ↓]  [Next ↑]    │
-│ FLOOR 2               │           │          ▴            │
-│ ● ↱ Right             │           ├───────────────────────┤
-│ FLOOR 1 …             │           │ [bar]                 │
-├───────────────────────┤
-│ [bar]                 │
+collapsed                 open
+│ [search][Go][Clear] │   │ [search][Go][Clear] │
+│            [  ▾  ]  │   │ ┌───────  ▴  ──────┐│
+│                     │   │ │ FLOOR 2          ││
+│   model + route     │   │ │ ● ↱ Right        ││
+                          │ │ FLOOR 1 …        ││
+                          │ └──────────────────┘│
 ```
 
-Alternative: show all floors also in the 3D view on phones. Not asked for: the list should be complete, the view stays floor by floor.
+### D4. Info panel and destination on phones
 
-### D4. Info panel minimised bar and icon toggle
+Starting navigation (`App.go`) still selects the destination (highlight, watermark logic unchanged), but in the phone layout `render` does not show the info panel while the selected room is the active route's destination. Selecting another room already ends the route (model3d-explorer-polish); its panel is then shown as usual. On a phone, selecting the destination itself also ends the route (on larger screens it keeps it), so the panel never has to share its place with the route list.
 
-`InfoPanel` gets `minimise()`/`expand()`: minimised it shows only the title row with an expand button. `Navigation` emits `onOpen`; on phones `App` minimises the panel when navigation opens. Selecting another room expands the panel again. The toggle gets an icon span (➤) and a text span; CSS hides the text span on phones while `.app-panel-expanded` is set on `#app`, and the button keeps `aria-label` = "Navigate to a room".
-
-Starting navigation (`App.go`) still selects the destination (highlight, watermark logic unchanged), but in the phone layout `render` does not show the info panel while the selected room is the active route's destination. Selecting another room already ends the route (model3d-explorer-polish); its panel is then shown as usual. On a phone, selecting the destination itself also ends the route (on larger screens it keeps it), so the panel never has to share the screen with the sheet.
+The first version minimised the info panel when the navigation panel opened and shrank the toggle to ➤; with the search box always open both are gone.
 
 ### D5. Watermark off on phones
 

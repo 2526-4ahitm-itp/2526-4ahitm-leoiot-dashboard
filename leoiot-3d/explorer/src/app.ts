@@ -6,6 +6,7 @@ import { cell, HEATMAP_FLOORS, heatmapRooms, type HeatmapKind } from './core/hea
 import { resolveRoom } from './core/roomAddress';
 import { FLOOR_ORDER, type FloorId } from './core/rooms';
 import type { RoomStore } from './core/store';
+import { legendMarkers } from './nav/legend';
 import { markerColour, routeMarkers, type RouteMarker } from './nav/markers';
 import { isFloorVisible, knownRooms, routeFloors, routeTo, visibleRoutePoints, type RoutePoint } from './nav/route';
 import { HIGHLIGHT_COLOUR, ROOM_BASE_COLOUR } from './scene/materials';
@@ -13,6 +14,7 @@ import type { Model, ViewId } from './scene/models';
 import type { Label, RouteMarkerDot, Viewer } from './scene/viewer';
 import type { Controls } from './ui/controls';
 import { el } from './ui/dom';
+import { watchPhone } from './ui/phone';
 import type { Navigation } from './ui/navigation';
 import { InfoPanel, statusBadge } from './ui/panel';
 import type { HeatmapLegend } from './ui/heatmapLegend';
@@ -43,6 +45,10 @@ export class App {
   private destination: string | null = null;
   // Which room the watermark shows when both exist: the one the user acted on last
   private watermarkPrefers: 'selected' | 'destination' = 'selected';
+  // Phone layout (spec model3d/phone-layout). Everything below lives here, not in the DOM, so rotating keeps it.
+  private phone: boolean;
+  // The route list: collapsed on every new route, so the route is seen first; toggled by its arrows
+  private routeSheetOpen = false;
 
   constructor(
     private readonly viewer: Viewer,
@@ -68,6 +74,14 @@ export class App {
     navigation.onNextFloor = () => this.nextFloor();
     navigation.onPreviousFloor = () => this.previousFloor();
     routeLegend.onPrint = () => window.print();
+    routeLegend.onToggle = () => {
+      this.routeSheetOpen = !this.routeSheetOpen;
+      this.render();
+    };
+    this.phone = watchPhone((phone) => {
+      this.phone = phone;
+      this.render();
+    });
     // Also covers the browser's own print command, not only the button
     window.addEventListener('beforeprint', () => this.routePrint.update(this.printSheet()));
     window.addEventListener('keydown', (e) => this.handleKey(e));
@@ -132,8 +146,9 @@ export class App {
 
   select(room: string): void {
     this.heatmap = null;
-    // Picking another room than the destination ends the navigation (spec model3d/room-navigation)
-    if (this.destination !== null && room !== this.destination) this.dropRoute();
+    // Picking another room than the destination ends the navigation (spec model3d/room-navigation);
+    // on a phone the destination too, so its panel never shares its place with the route list (spec model3d/phone-layout)
+    if (this.destination !== null && (room !== this.destination || this.phone)) this.dropRoute();
     this.selected = room;
     this.watermarkPrefers = 'selected';
     this.render();
@@ -168,6 +183,7 @@ export class App {
     }
     this.activeRoute = result.points;
     this.routeFloorSequence = routeFloors(result.points);
+    this.routeSheetOpen = false;
     this.destination = room.trim();
     this.watermarkPrefers = 'destination';
     // The destination becomes the selected room, replacing any other; like any selection it replaces a heatmap
@@ -239,9 +255,9 @@ export class App {
 
     if (this.activeRoute) {
       this.viewer.showRoute(visibleRoutePoints(this.activeRoute, this.view));
-      const visible = this.visibleRouteMarkers();
-      this.viewer.setRouteMarkers(this.routeMarkerDots(visible));
-      this.routeLegend.update(this.routeLegendSections(visible), true);
+      // The 3D view always reveals the route floor by floor; on a phone the legend lists all of it
+      this.viewer.setRouteMarkers(this.routeMarkerDots(legendMarkers(this.activeRoute, this.view, false)));
+      this.routeLegend.update(this.routeLegendSections(legendMarkers(this.activeRoute, this.view, this.phone)), true, this.phone && !this.routeSheetOpen);
       const index = (this.routeFloorSequence as readonly string[]).indexOf(this.view);
       this.navigation.setNextFloorAvailable(index !== -1 && index < this.routeFloorSequence.length - 1);
       this.navigation.setPreviousFloorAvailable(index > 0);
@@ -254,21 +270,10 @@ export class App {
     this.viewer.setLabels(labels);
     this.watermark.show(this.watermarkPrefers === 'selected' ? (this.selected ?? this.destination) : (this.destination ?? this.selected));
 
-    if (this.selected === null) this.panel.hide();
+    // On a phone navigating highlights the destination without its panel (spec model3d/phone-layout)
+    const destinationOnPhone = this.phone && this.activeRoute !== null && this.selected === this.destination;
+    if (this.selected === null || destinationOnPhone) this.panel.hide();
     else this.panel.show(this.selected, this.store.get(this.selected), now);
-  }
-
-  /**
-   * The active route's markers currently on screen, each paired with its
-   * colour. Colours are assigned from the *full* route (before filtering by
-   * floor), so a marker keeps the same colour as more of the route is
-   * revealed, instead of every marker reshuffling colours each time.
-   */
-  private visibleRouteMarkers(): { marker: RouteMarker; colour: string }[] {
-    if (!this.activeRoute) return [];
-    return routeMarkers(this.activeRoute)
-      .map((marker, i) => ({ marker, colour: markerColour(i) }))
-      .filter(({ marker }) => isFloorVisible(marker.point.floor, this.view));
   }
 
   /** Each visible marker's sphere position (lifted clear of the route tube) and colour, for {@link Viewer.setRouteMarkers}. */
