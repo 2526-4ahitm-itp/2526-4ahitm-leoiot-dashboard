@@ -21,7 +21,7 @@ A part of a model SHALL count as a room if its name starts with `U`, `E`, `1`, `
 - **THEN** no room is selected
 
 ### Requirement: Live values come from the broker
-The explorer SHALL receive room-climate live data as specified in `platform/data-contract` ("Room-climate live data is published per room", "Browsers read room-climate live data from the broker") by connecting without credentials to `/mqtt` of the host that served the page, over `wss` when the page was loaded over `https` and `ws` otherwise. It SHALL subscribe to all rooms once at start, so that the latest retained message of every room is known at once. It SHALL NOT publish and SHALL NOT read the database. When the connection is lost, the explorer SHALL keep showing the values it has, judge their age as usual and reconnect by itself.
+The explorer SHALL receive room-climate live data as specified in `platform/data-contract` ("Room-climate live data is published per room", "Browsers and services read room-climate live data from the broker") by connecting without credentials to `/mqtt` of the host that served the page, over `wss` when the page was loaded over `https` and `ws` otherwise. It SHALL subscribe to all rooms once at start, so that the latest retained message of every room is known at once. It SHALL NOT publish and SHALL NOT read the database. When the connection is lost, the explorer SHALL keep showing the values it has, judge their age as usual and reconnect by itself.
 
 #### Scenario: Opening the explorer
 - **WHEN** the explorer has connected and retained messages exist for rooms `105` and `E10`
