@@ -25,7 +25,7 @@
 
 ## 5. Checks
 
-- [ ] 5.1 `.github/ci/affected.sh origin/main HEAD` and the listed checks (`node`, `image`, `compose` for `leoiot-3d`).
+- [x] 5.1 `.github/ci/affected.sh origin/main HEAD` and the listed checks (`node`, `image`, `compose` for `leoiot-3d`).
 
 ## 6. On vm23 after the first deployment
 
