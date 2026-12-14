@@ -13,6 +13,17 @@ The start of an active route SHALL be marked with a red dot three times the size
 
 ## MODIFIED Requirements
 
+### Requirement: The active route can be printed
+While a route is active, the explorer SHALL offer a visible control to print it. The printed route SHALL contain the destination, one section per floor the route crosses, each with a picture of that floor showing its part of the route and its markers, and that floor's turn and stairs markers as numbered steps, colour-matched to their dots. It SHALL read from the bottom up, like the building: below the title, the arrival at the destination comes first, then the floors in the reverse of the order the route walks them, and the start at the entrance at the very bottom; within a floor the steps are listed with the lowest number at the bottom, step 1 being the lowest of the whole route. It SHALL cover the whole route, independent of how many floors have been revealed on screen. Printing through the browser's own print command SHALL produce the same printed route.
+
+#### Scenario: Printing a multi-floor route
+- **WHEN** a user activates the print control while a route from the ground floor to floor 2 is active, with only the ground floor revealed
+- **THEN** the printout shows, from top to bottom, the title, the arrival at the destination, sections for floor 2, floor 1 and the ground floor, each with its picture and numbered steps counting down, and "Start at the entrance." at the very bottom
+
+#### Scenario: Printing without a route
+- **WHEN** no route is active
+- **THEN** no print control is shown and the browser's print command prints the page as it is
+
 ### Requirement: Visible controls to start and clear navigation
 The explorer SHALL provide a visible, non-hidden control to choose a destination room and start navigation to it, and a visible control to clear the active route, consistent with providing clear navigation/actions without hidden primary controls. A selected room's info panel SHALL also offer a visible control to start navigation to that room directly, as a second way into the same navigation. Clearing the route SHALL also deselect its destination, so no room is highlighted and no info panel is shown afterwards.
 

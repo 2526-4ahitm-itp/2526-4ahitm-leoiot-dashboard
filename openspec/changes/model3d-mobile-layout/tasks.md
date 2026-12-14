@@ -38,6 +38,8 @@
 - [x] 5.3b Going up, the route on the arriving floors (its growing part, markers) waits until they have landed; `showRoute` with unchanged points no longer rebuilds the route, so a re-render for new readings does not cut that short.
 - [x] 5.5 "Clear" deselects the route's destination (`App.clearRoute`), on every screen size.
 - [x] 5.6 Start of the route: red dot (`START_COLOUR`, radius 0.9, three times a marker) via `setRouteMarkers`, first legend entry "Start (entrance)" in its floor's section; palette red replaced by `#a29bfe`; test that no marker uses the start's red.
+- [x] 5.7 Printed route bottom-up (`routePrint.ts`): arrival first, floors reversed, start last; each floor's steps in a reversed `<ol>` counting down.
+- [x] 5.8 Next floor brighter (`rgba(98, 236, 152, 0.95)`), darker hover (`#27ae60`) on pointer devices only.
 - [x] 5.4 Hover rules only under `@media (hover: hover)`; a pressed button keeps a (lighter) green on hover.
 
 ## 6. Verification

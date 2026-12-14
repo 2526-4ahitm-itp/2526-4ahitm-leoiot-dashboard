@@ -217,15 +217,18 @@ body,
   font-size: 17px;
   font-weight: 600;
   color: #0a2e18;
-  background: rgba(46, 204, 113, 0.55);
-  border-color: rgba(46, 204, 113, 0.8);
+  /* Bright and nearly solid, so it reads as a button to press */
+  background: rgba(98, 236, 152, 0.95);
+  border-color: #62ec98;
   backdrop-filter: blur(4px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
 @media (hover: hover) {
+  /* Darker under the pointer */
   .floor-step:hover:not(:disabled) {
-    background: rgba(46, 204, 113, 0.7);
+    background: #27ae60;
+    border-color: #27ae60;
   }
 }
 
