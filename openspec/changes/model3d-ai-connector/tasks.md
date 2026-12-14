@@ -33,5 +33,5 @@
 
 ## 7. Assistants
 
-- [ ] 7.1 Add the server in Claude, ChatGPT and Gemini; ask each of the four question types; note in `leoiot-3d/README.md` which product and plan can add it and how.
+- [x] 7.1 Add the server in Claude, ChatGPT and Gemini; ask each of the four question types; note in `leoiot-3d/README.md` which product and plan can add it and how.
 - [ ] 7.2 Jonas Leitner tries it and approves; tick the criteria in #206.
