@@ -39,7 +39,7 @@ Revised twice on 2026-11-30/12-01 after Jonas Leitner tried it: search box alway
 portrait, room selected         portrait, route (list collapsed)    landscape, route (list open)
 ┌────────────────────────┐      ┌────────────────────────┐          ┌──────────────────────────────────────┐
 │[search……… ][Go][Clear] │      │[search……… ][Go][Clear] │          │[search…………………][Go][Clear]            │
-│ ┌─────────────────────┐│      │              [   ▾   ] │          │                   ┌───── ▴ ────────┐ │
+│ ┌─────────────────────┐│      │                     ◂  │          │                   ┌────────────────┐ │
 │ │105 [Navigate here] ×││      │                        │          │                   │FLOOR 2 …       │ │
 │ │CO₂ …  Temp …        ││      │     model + route      │          │   model           └────────────────┘ │
 │ └─────────────────────┘│      │                        │          │        [Previous ↓] [Next ↑]         │
@@ -67,16 +67,15 @@ floor popup (modal <dialog>, backdrop over the screen)
 
 ### D3. Route legend on phones
 
-`App` builds the legend from `legendMarkers(route, view, phone)` (`src/nav/legend.ts`): all markers in the phone layout, the revealed ones otherwise, both with the colours of the full route; grouping stays `routeLegendSections`. In the phone layout CSS places `.route-legend` where the info panel would be (a route on a phone does not show it, D4), same width; its sections scroll inside it, its `max-height` keeps it clear of the floor steps above the bar. `RouteLegend` has a ▴ button at its top (collapse) and a ▾ button shown only when collapsed (expand), both ≥ 44 px with accessible names from `strings.ts`, a `collapsed` flag and `onToggle`. `App.routeSheetOpen` is false on every new route, so the route is seen first; it lives in `App` and survives rotation. Previous/Next floor are shown independent of it. Print hidden by CSS.
+`App` builds the legend from `legendMarkers(route, view, phone)` (`src/nav/legend.ts`): all markers in the phone layout, the revealed ones otherwise, both with the colours of the full route; grouping stays `routeLegendSections`. In the phone layout CSS places `.route-legend` at the right edge directly above the floor steps (`bottom: var(--bar-height) + 68px`), same width as the info panel, slid in from the right by a 250 ms keyframe animation when opened (none with reduced motion); its sections scroll inside it, its `max-height` keeps it below the search box. Revised 2026-12-14 after Jonas Leitner tried it: the arrows were ▾/▴ at the top right. `RouteLegend` has a ▸ button at its bottom (collapse, CSS `order`) and a ◂ button shown only when collapsed (expand), both ≥ 44 px with accessible names from `strings.ts`, a `collapsed` flag and `onToggle`. `App.routeSheetOpen` is false on every new route, so the route is seen first; it lives in `App` and survives rotation. Previous/Next floor are shown independent of it. Print hidden by CSS.
 
 ```
-collapsed                 open
-│ [search][Go][Clear] │   │ [search][Go][Clear] │
-│            [  ▾  ]  │   │ ┌───────  ▴  ──────┐│
-│                     │   │ │ FLOOR 2          ││
-│   model + route     │   │ │ ● ↱ Right        ││
-                          │ │ FLOOR 1 …        ││
-                          │ └──────────────────┘│
+collapsed                 open (slid in from the right)
+│   model + route     │   │       ┌───────────┐ │
+│                     │   │ model │ FLOOR 2   │ │
+│                 ◂   │   │       │ ● ↱ Right │ │
+│ [Previous][Next]    │   │       └─────▸─────┘ │
+│ [Fl ▾][Reset]…      │   │ [Previous][Next]    │
 ```
 
 ### D4. Info panel and destination on phones
@@ -96,6 +95,19 @@ The first version minimised the info panel when the navigation panel opened and 
 ### D7. Verification
 
 The phone requirements are layout rules a unit test can't see. Tasks verify them by hand in the browser at 360 × 740, 740 × 360 and 768 × 1024 (devtools device mode), plus a small script run in the console that checks overlaps (`getBoundingClientRect` of every control pairwise), the 44 px minimum and the covered share of the viewport. The breakpoint query itself and the "all markers vs revealed markers" choice are unit-tested.
+
+### D8. Floor change animation
+
+`App` passes each view's level to `Viewer.show(root, level)`: basement 0, ground floor 1, Floor 1 2, Floor 2 3, whole building 4, gym `null`. Between two levels, on every screen size (phones only until 2026-12-14) and without reduced motion, the higher of the two models is the *mover*, and only its floors above the lower view move. Each mesh's floor comes from its node group in the model files (`basement`/`cellar` 0, `ground_floor` 1, `first_floor` 2, `second_floor` 3, `ceiling_floor` 4, the roof) or, for a room node outside a group, from its room id's floor. A floor group holds that floor's slab and walls (`second_floor` 5.90–9.30, measured 2026-12-14), so a floor moves with its own slab and room parts. The mover's other meshes are hidden meanwhile, since the model that stays shows them:
+
+- going down, the new lower model is shown at once and the old model's upper floors rise by 60 units and fade out, eased in (`t²`: they linger, then speed away);
+- going up, the old lower model stays as the base and the new model's upper floors come down from 60 units above and fade in, eased out (they arrive fast and settle); then the base is removed.
+
+Glass, metal and walls share one material across all models (`scene/materials.ts`), so the mover's meshes get copies of them for the fade, put back and disposed afterwards; room parts have their own materials and are faded directly. After 500 ms position, visibility and materials are restored, since the models are reused. A new view change, or a print snapshot, ends a running animation at once. Picking only ever hits the current model. Revised twice on 2026-12-14 after Jonas Leitner tried it: first the whole previous model floated away, also for the gym; then a clipping plane at the lower model's top left the upper floor's slab (below that line) behind and, through the shared materials, faded every model.
+
+### D9. Hover
+
+`.button:hover` (white tint) out-ranked `.button[aria-pressed='true']` (green), so a pressed button turned dark under the pointer, and on touch screens `:hover` stays after a tap. All hover rules now sit in `@media (hover: hover)`, and a pressed button gets a lighter green on hover.
 
 ## Risks / Trade-offs
 

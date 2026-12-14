@@ -17,8 +17,8 @@
 ## 3. Route legend on phones
 
 - [x] 3.1 In `app.ts`, build the legend from all markers of the route in the phone layout and from the revealed markers otherwise; colours stay those of the full route. Unit-test the selection on a route across three floors.
-- [x] 3.2 Phone CSS: `.route-legend` in the info panel's place below the search box, sections scrolling inside, clear of the floor steps above the bar.
-- [x] 3.3 `RouteLegend`: ▴ at its top and ▾ shown only when collapsed (≥ 44 px, accessible names in `strings.ts`), `collapsed` state and `onToggle`.
+- [x] 3.2 Phone CSS: `.route-legend` at the right edge directly above the floor steps, sliding in from the right when opened, sections scrolling inside, clear of the search box.
+- [x] 3.3 `RouteLegend`: ▸ at its bottom and ◂ shown only when collapsed (≥ 44 px, accessible names in `strings.ts`), `collapsed` state and `onToggle`.
 - [x] 3.4 `App.routeSheetOpen`: false on every new route, toggled by the arrows, kept across rotation; Previous/Next floor shown independent of it.
 - [x] 3.5 Hide "Print route" in the phone layout.
 - [x] 3.6 Phone layout: starting navigation highlights the destination but does not show its info panel; selecting any room, the destination included, ends the route and shows that room's panel.
@@ -32,11 +32,19 @@
 - [x] 5.1 `RoomWatermark` draws nothing in the phone layout and redraws when the phone state changes.
 - [x] 5.2 `Viewer.resetCamera()` uses 75 % of `START_OFFSET` in the phone layout (`PHONE_START_SCALE = 0.75`); start after loading and Reset View both go through it.
 
+## 5b. Animation and hover (2026-12-14)
+
+- [x] 5.3 `Viewer.show(root, level)`: on every screen size (phones only at first), without reduced motion and not for the gym, the higher model's floors above the lower view (by node group or room floor; shared materials copied) float away going down and float in going up, 500 ms; restored afterwards; a new change or a snapshot ends it at once.
+- [x] 5.3b Going up, the route on the arriving floors (its growing part, markers) waits until they have landed; `showRoute` with unchanged points no longer rebuilds the route, so a re-render for new readings does not cut that short.
+- [x] 5.5 "Clear" deselects the route's destination (`App.clearRoute`), on every screen size.
+- [x] 5.6 Start of the route: red dot (`START_COLOUR`, radius 0.9, three times a marker) via `setRouteMarkers`, first legend entry "Start (entrance)" in its floor's section; palette red replaced by `#a29bfe`; test that no marker uses the start's red.
+- [x] 5.4 Hover rules only under `@media (hover: hover)`; a pressed button keeps a (lighter) green on hover.
+
 ## 6. Verification
 
 - [x] 6.1 Console check script (kept in `leoiot-3d/explorer/dev/`): pairwise overlap of all visible controls, tap size ≥ 44 px, share of the viewport covered by controls, `scrollWidth` vs viewport.
 - [x] 6.2 Run it at 360 × 740 and 740 × 360 with a heatmap, an active route across three floors (list collapsed, then open), and separately a selected room's info panel: no overlap, ≤ 50 % covered with the list collapsed or the panel shown, no horizontal scroll, no room number behind the model, start camera at 75 % distance.
-- [x] 6.3 At 768 × 1024 and 1920 × 1080: the larger-screen layout, unchanged (heatmap scale shown, legend revealed floor by floor, Print shown, watermark shown, start camera unchanged).
+- [x] 6.3 At 768 × 1024 and 1920 × 1080: the larger-screen layout, unchanged (heatmap scale shown, legend revealed floor by floor, Print shown, watermark shown, start camera unchanged; floor change animated as on phones).
 - [x] 6.4 Rotate 360 × 740 → 740 × 360 with everything on: state kept.
 - [x] 6.5 Run the checks of `.github/ci/affected.sh origin/main HEAD` locally (`node`, `image` for `leoiot-3d/explorer`).
 - [ ] 6.6 Jonas Leitner tries it locally on a phone-sized viewport and approves.

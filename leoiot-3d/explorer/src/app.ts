@@ -7,7 +7,7 @@ import { resolveRoom } from './core/roomAddress';
 import { FLOOR_ORDER, type FloorId } from './core/rooms';
 import type { RoomStore } from './core/store';
 import { legendMarkers } from './nav/legend';
-import { markerColour, routeMarkers, type RouteMarker } from './nav/markers';
+import { markerColour, routeMarkers, START_COLOUR, type RouteMarker } from './nav/markers';
 import { isFloorVisible, knownRooms, routeFloors, routeTo, visibleRoutePoints, type RoutePoint } from './nav/route';
 import { HIGHLIGHT_COLOUR, ROOM_BASE_COLOUR } from './scene/materials';
 import type { Model, ViewId } from './scene/models';
@@ -26,10 +26,16 @@ import { type MeshStandardMaterial, Vector3 } from 'three';
 
 // Lifts a route marker's dot clear of the drawn route tube (radius 0.25), so it sits just above it.
 const MARKER_Y_OFFSET = 0.4;
+// The start's dot, three times a marker's size, so where the route begins is clear at a glance
+const START_RADIUS = 0.9;
 
 function heatmapAllowed(view: ViewId): view is FloorId {
   return (HEATMAP_FLOORS as readonly string[]).includes(view);
 }
+
+// The views from the bottom up, for the floor change animation; the gym is
+// not part of it (spec model3d/building-viewer)
+const VIEW_LEVEL: Record<ViewId, number | null> = { U: 0, E: 1, '1': 2, '2': 3, full: 4, T: null };
 
 export class App {
   private view: ViewId = 'full';
@@ -194,7 +200,9 @@ export class App {
     this.setView(this.routeFloorSequence[0]);
   }
 
+  /** The Clear control: ends the route and deselects its destination (spec model3d/room-navigation). */
   clearRoute(): void {
+    if (this.destination !== null && this.selected === this.destination) this.selected = null;
     this.dropRoute();
     this.render();
   }
@@ -235,7 +243,7 @@ export class App {
   private render(): void {
     const now = Date.now();
     const model = this.model(this.view);
-    this.viewer.show(model.root);
+    this.viewer.show(model.root, VIEW_LEVEL[this.view]);
     this.controls.update(this.view, this.heatmap, heatmapAllowed(this.view));
     this.heatmapLegend.show(this.heatmap);
 
@@ -256,8 +264,18 @@ export class App {
     if (this.activeRoute) {
       this.viewer.showRoute(visibleRoutePoints(this.activeRoute, this.view));
       // The 3D view always reveals the route floor by floor; on a phone the legend lists all of it
-      this.viewer.setRouteMarkers(this.routeMarkerDots(legendMarkers(this.activeRoute, this.view, false)));
-      this.routeLegend.update(this.routeLegendSections(legendMarkers(this.activeRoute, this.view, this.phone)), true, this.phone && !this.routeSheetOpen);
+      const start = this.activeRoute[0];
+      const startShown = isFloorVisible(start.floor, this.view);
+      this.viewer.setRouteMarkers([
+        ...(startShown ? [this.startDot(start)] : []),
+        ...this.routeMarkerDots(legendMarkers(this.activeRoute, this.view, false)),
+      ]);
+      // The legend lists the start like the markers: always on a phone, otherwise once its floor is shown
+      this.routeLegend.update(
+        this.routeLegendSections(legendMarkers(this.activeRoute, this.view, this.phone), this.phone || startShown ? start : null),
+        true,
+        this.phone && !this.routeSheetOpen,
+      );
       const index = (this.routeFloorSequence as readonly string[]).indexOf(this.view);
       this.navigation.setNextFloorAvailable(index !== -1 && index < this.routeFloorSequence.length - 1);
       this.navigation.setPreviousFloorAvailable(index > 0);
@@ -284,9 +302,15 @@ export class App {
     }));
   }
 
-  /** Groups the given markers into one legend section per floor, top-to-bottom in the building's own order (same as the floor buttons), not the order the route visits them. */
-  private routeLegendSections(visible: { marker: RouteMarker; colour: string }[]): LegendSection[] {
+  /** The route's start as a bigger red dot (spec model3d/room-navigation). */
+  private startDot(start: RoutePoint): RouteMarkerDot {
+    return { position: new Vector3(start.x, start.y + MARKER_Y_OFFSET, start.z), colour: START_COLOUR, radius: START_RADIUS };
+  }
+
+  /** Groups the given markers into one legend section per floor, top-to-bottom in the building's own order (same as the floor buttons), not the order the route visits them; `start`, if given, comes first in its floor's section. */
+  private routeLegendSections(visible: { marker: RouteMarker; colour: string }[], start: RoutePoint | null = null): LegendSection[] {
     const byFloor = new Map<FloorId, { colour: string; text: string }[]>();
+    if (start) byFloor.set(start.floor, [{ colour: START_COLOUR, text: strings.routeMarker.start }]);
     for (const { marker, colour } of visible) {
       const entries = byFloor.get(marker.point.floor) ?? [];
       entries.push({ colour, text: this.markerText(marker) });

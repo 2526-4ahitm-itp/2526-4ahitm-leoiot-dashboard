@@ -71,19 +71,19 @@ In the phone layout the room search of `model3d/room-navigation` SHALL always be
 - **THEN** its info panel is shown below the search box, not overlapping it
 
 ### Requirement: The route legend on a phone is a collapsible list of the whole route
-In the phone layout the route legend of `model3d/room-navigation` SHALL be a list below the search box, in the place of the info panel (which a route on a phone does not show). It SHALL list every turn and stairs marker of the whole active route, not only those of the floors revealed so far, still in one section per floor in the building's own top-to-bottom order and with each marker in the colour of its dot on the route. When a route starts the list SHALL be collapsed, so the route itself is seen in the model first: only a downward arrow (▾) is shown. The downward arrow SHALL open the list; an upward arrow (▴) at its top SHALL collapse it again. The list stays as the user left it while the route is active, also when the phone is rotated; a new route starts collapsed. "Previous floor" and "Next floor" SHALL be shown above the button row whenever the route has a floor before or after the shown one, whether the list is open or not, without overlapping it. The "Print route" button SHALL NOT be shown in the phone layout. The 3D view SHALL still reveal the route floor by floor, and the layout for larger screens SHALL keep its legend unchanged, revealed floor by floor.
+In the phone layout the route legend of `model3d/room-navigation` SHALL be a list at the right edge of the screen, directly above "Previous floor" and "Next floor" (a route on a phone does not show the info panel). It SHALL list every turn and stairs marker of the whole active route, not only those of the floors revealed so far, still in one section per floor in the building's own top-to-bottom order and with each marker in the colour of its dot on the route. When a route starts the list SHALL be collapsed, so the route itself is seen in the model first: only a left-pointing arrow (◂) is shown, at the right edge directly above "Previous floor" and "Next floor". The left-pointing arrow SHALL open the list, which slides in from the right edge; a right-pointing arrow (▸) at its bottom SHALL collapse it again. The list stays as the user left it while the route is active, also when the phone is rotated; a new route starts collapsed. "Previous floor" and "Next floor" SHALL be shown above the button row whenever the route has a floor before or after the shown one, whether the list is open or not, without overlapping it. The "Print route" button SHALL NOT be shown in the phone layout. The 3D view SHALL still reveal the route floor by floor, and the layout for larger screens SHALL keep its legend unchanged, revealed floor by floor.
 
 #### Scenario: Route across three floors on a phone
 - **WHEN** in the phone layout the user starts navigation to a room whose route crosses the ground floor, Floor 1 and Floor 2
-- **THEN** the route's first floor is shown with the route, the list is collapsed to its downward arrow, and "Next floor" is shown
+- **THEN** the route's first floor is shown with the route, the list is collapsed to its left-pointing arrow at the right edge above the floor steps, and "Next floor" is shown
 
 #### Scenario: Opening the list
-- **WHEN** the list is collapsed and the user taps the downward arrow
-- **THEN** the list opens with one section each for Floor 2, Floor 1 and the ground floor, listing all their turn and stairs markers, and "Previous floor"/"Next floor" stay shown
+- **WHEN** the list is collapsed and the user taps the left-pointing arrow
+- **THEN** the list slides in from the right edge, above the floor steps, with one section each for Floor 2, Floor 1 and the ground floor, listing all their turn and stairs markers, and "Previous floor"/"Next floor" stay shown
 
 #### Scenario: Collapsing the list
-- **WHEN** the list is open and the user taps the upward arrow at its top
-- **THEN** only the downward arrow remains
+- **WHEN** the list is open and the user taps the right-pointing arrow at its bottom
+- **THEN** only the left-pointing arrow remains
 
 #### Scenario: No printing on a phone
 - **WHEN** a route is active in the phone layout

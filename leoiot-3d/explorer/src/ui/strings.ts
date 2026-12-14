@@ -65,6 +65,7 @@ export const strings = {
     arrival: (room: string) => `Arrive at ${room}.`,
   },
   routeMarker: {
+    start: 'Start (entrance)',
     turnLeft: '↰ Left',
     turnRight: '↱ Right',
     stairsUp: (floor: string) => `⬆ Stairs to ${floor}`,

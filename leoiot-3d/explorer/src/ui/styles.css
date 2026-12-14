@@ -87,8 +87,17 @@ body,
   white-space: nowrap;
 }
 
-.button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.16);
+/* Hover only where there is a real pointer: on touch screens :hover sticks after a tap */
+@media (hover: hover) {
+  .button:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  /* A pressed button stays green under the pointer, only a little lighter */
+  .button[aria-pressed='true']:hover:not(:disabled) {
+    background: #a8dfac;
+    border-color: #a8dfac;
+  }
 }
 
 .button-reset {
@@ -97,8 +106,10 @@ body,
   border-color: #e8b87a;
 }
 
-.button-reset:hover:not(:disabled) {
-  background: #f0c994;
+@media (hover: hover) {
+  .button-reset:hover:not(:disabled) {
+    background: #f0c994;
+  }
 }
 
 .button[aria-pressed='true'] {
@@ -167,8 +178,10 @@ body,
   cursor: pointer;
 }
 
-.nav-suggestion:hover {
-  background: rgba(255, 255, 255, 0.1);
+@media (hover: hover) {
+  .nav-suggestion:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
 .nav-actions {
@@ -210,8 +223,10 @@ body,
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
-.floor-step:hover:not(:disabled) {
-  background: rgba(46, 204, 113, 0.7);
+@media (hover: hover) {
+  .floor-step:hover:not(:disabled) {
+    background: rgba(46, 204, 113, 0.7);
+  }
 }
 
 /* Stepping back: Reset View's orange, near-solid so it reads as that colour over the watermark */
@@ -221,8 +236,10 @@ body,
   border-color: #e8b87a;
 }
 
-.floor-step-back:hover:not(:disabled) {
-  background: #f0c994;
+@media (hover: hover) {
+  .floor-step-back:hover:not(:disabled) {
+    background: #f0c994;
+  }
 }
 
 .floor-step[hidden] {
@@ -707,19 +724,20 @@ body,
     display: contents;
   }
 
-  /* Route list in the info panel's place (a route on a phone does not show the panel) */
+  /* Route list on the right, directly above the floor steps (floor steps: bar + 16 px, 44 px high, + 8 px),
+     slid in from the right edge when opened; a route on a phone does not show the info panel */
   .route-legend {
     position: fixed;
-    top: var(--below-search);
     right: 8px;
+    bottom: calc(var(--bar-height, 0px) + 68px);
     width: min(300px, calc(100vw - 16px));
-    /* Clear of the floor steps above the bar: 8 + 44 + 8 + 8 px */
-    max-height: calc(100vh - var(--below-search) - var(--bar-height, 0px) - 68px);
+    max-height: calc(100vh - var(--below-search) - var(--bar-height, 0px) - 76px);
     gap: 4px;
-    padding: 0 14px 10px;
+    padding: 10px 14px 0;
+    animation: route-legend-slide-in 250ms ease-out;
   }
 
-  /* The sections scroll, ▴ above them stays put */
+  /* The sections scroll, ▸ below them stays put */
   .route-legend-sections {
     min-height: 0;
     overflow-y: auto;
@@ -738,6 +756,7 @@ body,
   }
 
   .route-legend-collapse {
+    order: 1;
     flex: 0 0 auto;
     width: 100%;
     background: none;
@@ -748,12 +767,13 @@ body,
     display: none;
   }
 
-  /* Collapsed (the start of every route): only ▾ */
+  /* Collapsed (the start of every route): only ◂, at the right edge */
   .route-legend-collapsed {
     width: auto;
     padding: 0;
     background: none;
     border: 0;
+    animation: none;
   }
 
   .route-legend-collapsed > :not(.route-legend-expand) {
@@ -836,5 +856,17 @@ body,
     margin-right: 6pt;
     vertical-align: middle;
     border-color: #555;
+  }
+}
+
+@keyframes route-legend-slide-in {
+  from {
+    transform: translateX(calc(100% + 16px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-legend {
+    animation: none;
   }
 }
