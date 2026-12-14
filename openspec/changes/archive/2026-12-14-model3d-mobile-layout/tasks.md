@@ -49,5 +49,5 @@
 - [x] 6.3 At 768 × 1024 and 1920 × 1080: the larger-screen layout, unchanged (heatmap scale shown, legend revealed floor by floor, Print shown, watermark shown, start camera unchanged; floor change animated as on phones).
 - [x] 6.4 Rotate 360 × 740 → 740 × 360 with everything on: state kept.
 - [x] 6.5 Run the checks of `.github/ci/affected.sh origin/main HEAD` locally (`node`, `image` for `leoiot-3d/explorer`).
-- [ ] 6.6 Jonas Leitner tries it locally on a phone-sized viewport and approves.
-- [ ] 6.7 Tick the acceptance criteria in issue #207.
+- [x] 6.6 Jonas Leitner tries it locally on a phone-sized viewport and approves. Done 2026-12-14: tried locally, asked to merge (#219).
+- [x] 6.7 Tick the acceptance criteria in issue #207. Done 2026-12-14 by Jonas Leitner.
