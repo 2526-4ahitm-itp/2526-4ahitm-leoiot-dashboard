@@ -1,8 +1,10 @@
 // A room's number, faint behind the building model, its glyphs nearly as
 // tall as the screen (spec model3d/room-navigation). Drawn on a 2D canvas because
-// CSS cannot size text by the height of its actual glyphs.
+// CSS cannot size text by the height of its actual glyphs. Not drawn in the
+// phone layout (spec model3d/phone-layout).
 
 import { el } from './dom';
+import { watchPhone } from './phone';
 
 // Font size the glyphs are measured at before scaling to the screen
 const PROBE_PX = 100;
@@ -13,9 +15,14 @@ const HEIGHT_SHARE = 0.9;
 export class RoomWatermark {
   readonly element = el('canvas', 'room-watermark');
   private room: string | null = null;
+  private phone: boolean;
 
   constructor() {
     this.element.setAttribute('aria-hidden', 'true');
+    this.phone = watchPhone((phone) => {
+      this.phone = phone;
+      this.draw();
+    });
     new ResizeObserver(() => this.draw()).observe(this.element);
   }
 
@@ -34,7 +41,7 @@ export class RoomWatermark {
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
-    if (!ctx || this.room === null || width === 0 || height === 0) return;
+    if (!ctx || this.room === null || this.phone || width === 0 || height === 0) return;
 
     const style = getComputedStyle(canvas);
     ctx.font = `${WEIGHT} ${PROBE_PX}px ${style.fontFamily}`;
