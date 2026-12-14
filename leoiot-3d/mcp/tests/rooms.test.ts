@@ -122,14 +122,15 @@ describe('roomsClimate', () => {
 describe('routeSteps', () => {
   const ctx = context([]);
 
-  it('a route across three floors, floor by floor', () => {
+  it('a route across three floors, floor by floor — floor 1 is only a single shared stairs point crossed straight through, so both stairs instructions name floor 2, the floor actually reached', () => {
     const route = routeSteps(ctx, '203')!;
     expect(route.floors).toEqual(['Ground floor', 'Floor 1', 'Floor 2']);
     expect(route.steps[0]).toEqual({ text: 'Start at the entrance', floor: 'Ground floor' });
     expect(route.steps.at(-1)).toEqual({ text: 'Arrive at 203', floor: 'Floor 2' });
     const texts = route.steps.map((s) => s.text);
-    expect(texts.indexOf('Stairs up to Floor 1')).toBeGreaterThan(0);
-    expect(texts.indexOf('Stairs up to Floor 2')).toBeGreaterThan(texts.indexOf('Stairs up to Floor 1'));
+    const first = texts.indexOf('Stairs up to Floor 2');
+    expect(first).toBeGreaterThan(0);
+    expect(texts.indexOf('Stairs up to Floor 2', first + 1)).toBeGreaterThan(first);
     // Steps keep walking order: their floors never go back
     const order = route.steps.map((s) => route.floors.indexOf(s.floor));
     expect(order).toEqual([...order].sort((a, b) => a - b));

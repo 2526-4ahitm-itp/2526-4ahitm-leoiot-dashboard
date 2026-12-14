@@ -145,17 +145,17 @@ export interface Route {
  * turn and stairs of the explorer's route markers, the arrival. Null for a room without a route.
  */
 export function routeSteps(ctx: Context, room: string): Route | null {
-  const result = routeTo(room);
+  const result = routeTo([room]);
   if (!result.ok) return null;
   const { points } = result;
   const first = points[0].floor;
   const last = points[points.length - 1].floor;
   const steps: RouteStep[] = [{ text: 'Start at the entrance', floor: floorName(first) }];
-  for (const m of routeMarkers(points)) {
-    const text =
-      m.kind === 'turn'
-        ? `Turn ${m.direction}`
-        : `Stairs ${m.direction} to ${floorName(m.toFloor)}`;
+  // A single-destination route has no stop but the destination itself, which `stops: [room]` never
+  // marks (stopMarkers skips the last stop) — so only turn/stairs markers ever reach this loop.
+  for (const m of routeMarkers(points, [room])) {
+    if (m.kind === 'stop') continue;
+    const text = m.kind === 'turn' ? `Turn ${m.direction}` : `Stairs ${m.direction} to ${floorName(m.toFloor)}`;
     steps.push({ text, floor: floorName(m.point.floor) });
   }
   steps.push({ text: `Arrive at ${room}`, floor: floorName(last) });

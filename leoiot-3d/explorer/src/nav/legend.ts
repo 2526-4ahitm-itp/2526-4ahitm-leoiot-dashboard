@@ -17,6 +17,6 @@ export interface ColouredMarker {
  * every marker is listed; otherwise only those of the floors `view` shows.
  */
 export function legendMarkers(route: readonly RoutePoint[], view: FloorId | 'full', wholeRoute: boolean): ColouredMarker[] {
-  const all = routeMarkers(route).map((marker, i) => ({ marker, colour: markerColour(i) }));
+  const all = routeMarkers(route, []).map((marker, i) => ({ marker, colour: markerColour(i) }));
   return wholeRoute ? all : all.filter(({ marker }) => isFloorVisible(marker.point.floor, view));
 }

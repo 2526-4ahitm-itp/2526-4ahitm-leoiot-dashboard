@@ -27,18 +27,64 @@ export interface WorldPoint {
   z: number;
 }
 
-/** A point of a drawn route, tagged with the floor it's on. */
+/** A point of a drawn route, tagged with the floor it's on and, if it's exactly where a stop was reached, that stop's index into the routed list (every stop, including the last/destination). */
 export interface RoutePoint extends WorldPoint {
   floor: FloorId;
+  stopIndex?: number;
 }
 
-export type RouteResult = { ok: true; points: RoutePoint[] } | { ok: false; reason: 'unknown-room' };
+export type RouteResult =
+  | { ok: true; points: RoutePoint[] }
+  | { ok: false; reason: 'unknown-room'; room: string }
+  | { ok: false; reason: 'mixed-gym' };
 
-/** The floors a route crosses, in the order it crosses them (e.g. `['E', '1', '2']`). */
+/** One run of `points` per maximal stretch on the same floor, in walked order — a floor visited more than once on a multi-stop tour (crossed, left, then crossed again later) gets its own separate run back each time, never merged with an earlier visit. */
+export interface RouteFloorRun {
+  readonly floor: FloorId;
+  readonly points: RoutePoint[];
+}
+
+export function routeFloorRuns(points: readonly RoutePoint[]): RouteFloorRun[] {
+  const runs: RouteFloorRun[] = [];
+  for (const p of points) {
+    const last = runs[runs.length - 1];
+    if (last && last.floor === p.floor) last.points.push(p);
+    else runs.push({ floor: p.floor, points: [p] });
+  }
+  return runs;
+}
+
+/** The floors a route crosses, in the order it crosses them (e.g. `['E', '1', '2']`) — a floor visited more than once appears again each time, see {@link routeFloorRuns}. */
 export function routeFloors(points: readonly RoutePoint[]): FloorId[] {
-  const floors: FloorId[] = [];
-  for (const p of points) if (floors[floors.length - 1] !== p.floor) floors.push(p.floor);
-  return floors;
+  return routeFloorRuns(points).map((run) => run.floor);
+}
+
+/** One run of `points` that shares both a floor and a leg (the stop before it reached, via `stopIndex`), with how many points fall in it. */
+export interface RouteSegment {
+  readonly floor: FloorId;
+  readonly leg: number;
+  readonly count: number;
+}
+
+/**
+ * `points` split into one segment per floor *or* leg change, whichever
+ * comes first — so a floor visited by two different legs (arriving via one,
+ * departing via the next, at the same stop) is always two segments, never
+ * one continuous run. This is the one sequence a route's "step
+ * forward"/"step back" controls move through: each segment is exactly one
+ * step, whether it represents a new floor, a confirmed arrival, or both at
+ * once.
+ */
+export function routeSegments(points: readonly RoutePoint[]): RouteSegment[] {
+  const segments: RouteSegment[] = [];
+  let leg = 0;
+  for (const p of points) {
+    const last = segments[segments.length - 1];
+    if (last && last.floor === p.floor && last.leg === leg) segments[segments.length - 1] = { ...last, count: last.count + 1 };
+    else segments.push({ floor: p.floor, leg, count: 1 });
+    if (p.stopIndex !== undefined) leg++;
+  }
+  return segments;
 }
 
 /**
@@ -184,9 +230,7 @@ function buildGraph(): { nodes: Map<string, GraphNode>; edges: Map<string, Map<s
 }
 
 const GRAPH = buildGraph();
-const DOOR_NODE = '__door__';
 
-/** Dijkstra from a named graph node to a room's door, snapped onto its two nearest graph nodes on its own floor. */
 /** Nearest point on the segment a-b to p, clamped to the segment, with that point and its distance. */
 function projectOntoLine(
   p: { x: number; z: number },
@@ -201,60 +245,92 @@ function projectOntoLine(
   return { point, distance: dist(p, point) };
 }
 
-function shortestPathToDoor(startName: string, doorPoint: { x: number; z: number }, doorFloor: FloorId): GraphNode[] | null {
-  const nodes = new Map(GRAPH.nodes);
-  nodes.set(DOOR_NODE, { floor: doorFloor, name: DOOR_NODE, x: doorPoint.x, z: doorPoint.z });
-  const edges = new Map<string, Map<string, number>>();
-  for (const [k, m] of GRAPH.edges) edges.set(k, new Map(m));
+/** A named graph node (start/end there exactly), or an arbitrary point on one of its floors to snap onto the graph. */
+type PathEnd = { name: string } | { point: { x: number; z: number }; floor: FloorId };
 
-  // Snap the door onto the nearest *real* corridor edge on its floor, at the point where
-  // it actually meets that edge — not by connecting it directly to both of the edge's
-  // endpoints at their raw straight-line distance. That previously left a shortcut: going
-  // straight from an endpoint to the door is always at least as short as going the long
-  // way around via the other endpoint first (triangle inequality), so Dijkstra could skip
-  // the real intermediate waypoint entirely and cut across open space to reach it (the
-  // U85/U86 defect — the door connected straight to Intersection_two, skipping
-  // Intersection_three, even though Intersection_three was "the nearer edge endpoint").
+function pathEndWorld(end: PathEnd): { x: number; z: number; floor: FloorId } {
+  if ('name' in end) {
+    const n = GRAPH.nodes.get(end.name)!;
+    return { x: n.x, z: n.z, floor: n.floor };
+  }
+  return { x: end.point.x, z: end.point.z, floor: end.floor };
+}
+
+/**
+ * Adds `end` to `nodes`/`edges` and returns its graph name — the node's own
+ * name unchanged if it's already a named waypoint, or `label`, a synthetic
+ * node snapped onto the nearest real corridor edge on its floor, at the
+ * point it actually meets that edge — not connected straight to the edge's
+ * two endpoints at their raw straight-line distance. That would leave a
+ * shortcut: going straight from an endpoint is always at least as short as
+ * going the long way around via the other endpoint first (triangle
+ * inequality), so Dijkstra could skip a real intermediate waypoint entirely
+ * and cut across open space to reach it (the U85/U86 defect — a door
+ * connected straight to Intersection_two, skipping Intersection_three, even
+ * though Intersection_three was "the nearer edge endpoint").
+ */
+function snapOntoGraph(
+  end: PathEnd,
+  label: string,
+  nodes: Map<string, GraphNode>,
+  connect: (a: string, b: string, cost: number) => void,
+): string {
+  if ('name' in end) return end.name;
+  const { point, floor } = end;
+  nodes.set(label, { floor, name: label, x: point.x, z: point.z });
+
   let nearestEdge: [GraphNode, GraphNode] | null = null;
   let nearestEdgeDist = Infinity;
   let nearestProjection: { x: number; z: number } | null = null;
   const seen = new Set<string>();
   for (const [a, neighbours] of GRAPH.edges) {
     const nodeA = nodes.get(a);
-    if (!nodeA || nodeA.floor !== doorFloor) continue;
+    if (!nodeA || nodeA.floor !== floor) continue;
     for (const b of neighbours.keys()) {
       const pairKey = [a, b].sort().join('|');
       if (seen.has(pairKey)) continue;
       seen.add(pairKey);
       const nodeB = nodes.get(b);
-      if (!nodeB || nodeB.floor !== doorFloor) continue;
-      const { point, distance } = projectOntoLine(doorPoint, nodeA, nodeB);
-      if (distance < nearestEdgeDist) {
-        nearestEdgeDist = distance;
+      if (!nodeB || nodeB.floor !== floor) continue;
+      const projected = projectOntoLine(point, nodeA, nodeB);
+      if (projected.distance < nearestEdgeDist) {
+        nearestEdgeDist = projected.distance;
         nearestEdge = [nodeA, nodeB];
-        nearestProjection = point;
+        nearestProjection = projected.point;
       }
     }
   }
 
-  edges.set(DOOR_NODE, new Map());
+  if (nearestEdge && nearestProjection) {
+    const [a, b] = nearestEdge;
+    const approach = `${label}_approach`;
+    nodes.set(approach, { floor, name: approach, x: nearestProjection.x, z: nearestProjection.z });
+    connect(approach, a.name, dist(nearestProjection, a));
+    connect(approach, b.name, dist(nearestProjection, b));
+    connect(approach, label, nearestEdgeDist);
+  } else {
+    const endpoints = [...nodes.values()].filter((n) => n.floor === floor && n.name !== label).sort((x, y) => dist(point, x) - dist(point, y)).slice(0, 2);
+    for (const n of endpoints) connect(label, n.name, dist(point, n));
+  }
+  return label;
+}
+
+/** Dijkstra between two graph ends, each either a named waypoint or a point snapped onto the graph (see {@link snapOntoGraph}). */
+function shortestPathBetweenPoints(start: PathEnd, end: PathEnd): GraphNode[] | null {
+  const nodes = new Map(GRAPH.nodes);
+  const edges = new Map<string, Map<string, number>>();
+  for (const [k, m] of GRAPH.edges) edges.set(k, new Map(m));
   function connect(a: string, b: string, cost: number): void {
     if (!edges.has(a)) edges.set(a, new Map());
     if (!edges.has(b)) edges.set(b, new Map());
     edges.get(a)!.set(b, cost);
     edges.get(b)!.set(a, cost);
   }
-  if (nearestEdge && nearestProjection) {
-    const [a, b] = nearestEdge;
-    const APPROACH_NODE = '__approach__';
-    nodes.set(APPROACH_NODE, { floor: doorFloor, name: APPROACH_NODE, x: nearestProjection.x, z: nearestProjection.z });
-    connect(APPROACH_NODE, a.name, dist(nearestProjection, a));
-    connect(APPROACH_NODE, b.name, dist(nearestProjection, b));
-    connect(APPROACH_NODE, DOOR_NODE, nearestEdgeDist);
-  } else {
-    const endpoints = [...nodes.values()].filter((n) => n.floor === doorFloor).sort((x, y) => dist(doorPoint, x) - dist(doorPoint, y)).slice(0, 2);
-    for (const n of endpoints) connect(DOOR_NODE, n.name, dist(doorPoint, n));
-  }
+
+  const startName = snapOntoGraph(start, '__start__', nodes, connect);
+  const endName = snapOntoGraph(end, '__end__', nodes, connect);
+  if (!edges.has(startName)) edges.set(startName, new Map());
+  if (!edges.has(endName)) edges.set(endName, new Map());
 
   const distTo = new Map<string, number>([[startName, 0]]);
   const prev = new Map<string, string>();
@@ -264,7 +340,7 @@ function shortestPathToDoor(startName: string, doorPoint: { x: number; z: number
     for (const [name, d] of distTo) {
       if (!visited.has(name) && d < best) { best = d; u = name; }
     }
-    if (u === null || u === DOOR_NODE) break;
+    if (u === null || u === endName) break;
     visited.add(u);
     for (const [v, cost] of edges.get(u) ?? []) {
       const alt = best + cost;
@@ -274,9 +350,9 @@ function shortestPathToDoor(startName: string, doorPoint: { x: number; z: number
       }
     }
   }
-  if (!distTo.has(DOOR_NODE)) return null;
-  const names: string[] = [DOOR_NODE];
-  let cur = DOOR_NODE;
+  if (!distTo.has(endName)) return null;
+  const names: string[] = [endName];
+  let cur = endName;
   while (cur !== startName) {
     const p = prev.get(cur);
     if (!p) return null;
@@ -287,23 +363,22 @@ function shortestPathToDoor(startName: string, doorPoint: { x: number; z: number
   return names.map((n) => nodes.get(n)!);
 }
 
-function routeOnMainFloors(floor: FloorId, endCenter: { x: number; z: number }): RoutePoint[] {
-  const startName = FLOOR_WAYPOINTS.E!.start.name;
+function routeOnMainFloors(start: PathEnd, floor: FloorId, endCenter: { x: number; z: number }): RoutePoint[] {
   // Snap directly onto the room's own centre, not `doorPointFor`'s point on
   // legacy's hand-picked SEGMENTS list — that list has no line near the
   // corridor spur serving rooms like 228-231 (z ≈ -22.7), so it projected
   // them onto the ring corridor instead, right next to a *different* room's
   // own door (the reported defect: route to 231 visited 228's door first,
-  // and 230 visited 229's). shortestPathToDoor's own edge-projection against
-  // the real CORRIDOR_ADJACENCY graph already finds the correct nearby
-  // corridor point; routing to the room's centre directly lets it do that
-  // instead of first visiting a wrong, pre-computed point.
-  const path = shortestPathToDoor(startName, endCenter, floor);
+  // and 230 visited 229's). snapOntoGraph's own edge-projection against the
+  // real CORRIDOR_ADJACENCY graph already finds the correct nearby corridor
+  // point; routing to the room's centre directly lets it do that instead of
+  // first visiting a wrong, pre-computed point.
+  const path = shortestPathBetweenPoints(start, { point: endCenter, floor });
   if (!path) {
     // Shouldn't happen — the graph is fully connected — but never draw nothing.
-    const start = FLOOR_WAYPOINTS.E!.start;
+    const s = pathEndWorld(start);
     return [
-      { x: start.x, y: FLOOR_Y.E, z: start.z, floor: 'E' },
+      { x: s.x, y: FLOOR_Y[s.floor], z: s.z, floor: s.floor },
       { x: endCenter.x, y: FLOOR_Y[floor], z: endCenter.z, floor },
     ];
   }
@@ -326,12 +401,13 @@ function gymIntersectionAllowed(wp: RouteWaypoint, room: string, lastName: strin
   return true;
 }
 
-function routeInGym(room: string, endCenter: { x: number; z: number }, doorPoint: { x: number; z: number }, y: number): WorldPoint[] {
-  const waypoints = buildFloorWaypoints(GYM_ENTRANCE, undefined, GYM_INTERSECTIONS, y, doorPoint, 'door_gym', true);
-  const points: WorldPoint[] = [{ x: GYM_ENTRANCE.x, y, z: GYM_ENTRANCE.z }];
-  const visited = new Set<string>([GYM_ENTRANCE.name]);
-  let current: { x: number; z: number } = GYM_ENTRANCE;
-  let lastName: string | null = GYM_ENTRANCE.name;
+/** `start` seeds the walk's own starting position and `visited` set — defaulting to the real gym entrance for a route's first leg; a later leg starts fresh from the previous stop instead, carrying over none of that leg's visited waypoints. */
+function routeInGym(room: string, endCenter: { x: number; z: number }, doorPoint: { x: number; z: number }, y: number, start: Waypoint = GYM_ENTRANCE): WorldPoint[] {
+  const waypoints = buildFloorWaypoints(start, undefined, GYM_INTERSECTIONS, y, doorPoint, 'door_gym', true);
+  const points: WorldPoint[] = [{ x: start.x, y, z: start.z }];
+  const visited = new Set<string>([start.name]);
+  let current: { x: number; z: number } = start;
+  let lastName: string | null = start.name;
 
   if (room !== 'T2') {
     const intOne = GYM_INTERSECTIONS.find((i) => i.name.toLowerCase().includes('intersection_one'));
@@ -377,19 +453,76 @@ export function knownRooms(): string[] {
   return Object.keys(ROOM_POSITIONS);
 }
 
-/** The corridor route from the building entrance to a room. */
-export function routeTo(room: string): RouteResult {
-  const pos = ROOM_POSITIONS[room];
-  if (!pos) return { ok: false, reason: 'unknown-room' };
-  const floor = floorOf(room) ?? pos.floor;
-  const endCenter = { x: pos.x, z: pos.z };
+function stopFloor(room: string): FloorId {
+  return floorOf(room) ?? ROOM_POSITIONS[room]!.floor;
+}
 
-  // The gym still uses legacy's own hand-tuned, SEGMENTS-based door point and
-  // greedy walk (intentionally out of scope for this fix — see route.ts top
-  // comment); the main floors route straight to the room's centre instead.
-  if (floor === 'T') {
-    const points = routeInGym(room, endCenter, doorPointFor(floor, endCenter), FLOOR_Y.T);
-    return { ok: true, points: points.map((p): RoutePoint => ({ ...p, floor: 'T' })) };
+function stopCentre(room: string): { x: number; z: number } {
+  const pos = ROOM_POSITIONS[room]!;
+  return { x: pos.x, z: pos.z };
+}
+
+/** The start of a gym leg after the first: the previous stop's own position, named uniquely so it doesn't collide with a real waypoint. */
+function gymLegStart(prevRoom: string): Waypoint {
+  return { name: `${prevRoom}_stop`, ...stopCentre(prevRoom) };
+}
+
+/**
+ * The corridor route visiting every one of `stops`, in order, starting at
+ * the building's main entrance — or, if every stop is a gym room, the gym's
+ * entrance instead (a route may not mix the gym with the rest of the
+ * building: the gym's waypoints have no modelled connection to
+ * `CORRIDOR_ADJACENCY`/`STAIR_ADJACENCY`). Each leg between consecutive
+ * stops runs the exact same per-floor algorithm a single-destination route
+ * already did, starting from the stop just reached instead of the entrance.
+ */
+export function routeTo(stops: readonly string[]): RouteResult {
+  for (const room of stops) {
+    if (!ROOM_POSITIONS[room]) return { ok: false, reason: 'unknown-room', room };
   }
-  return { ok: true, points: routeOnMainFloors(floor, endCenter) };
+  const gym = stops.map((room) => stopFloor(room) === 'T');
+  if (gym.includes(true) && gym.includes(false)) return { ok: false, reason: 'mixed-gym' };
+
+  const points: RoutePoint[] = [];
+  for (let i = 0; i < stops.length; i++) {
+    const room = stops[i];
+    const floor = stopFloor(room);
+    const endCenter = stopCentre(room);
+    // The gym still uses legacy's own hand-tuned, SEGMENTS-based door point and
+    // greedy walk (intentionally out of scope for this fix — see route.ts top
+    // comment); the main floors route straight to the room's centre instead.
+    const legPoints: RoutePoint[] = gym[i]
+      ? routeInGym(room, endCenter, doorPointFor('T', endCenter), FLOOR_Y.T, i === 0 ? GYM_ENTRANCE : gymLegStart(stops[i - 1])).map(
+          (p): RoutePoint => ({ ...p, floor: 'T' }),
+        )
+      : routeOnMainFloors(i === 0 ? { name: FLOOR_WAYPOINTS.E!.start.name } : { point: stopCentre(stops[i - 1]), floor: stopFloor(stops[i - 1]) }, floor, endCenter);
+    // Leg i's own first (up to) two points can duplicate leg i-1's last (up
+    // to) two, in reverse: both ends snap the same (point, floor) via
+    // `snapOntoGraph`, which always produces the same synthetic node for the
+    // stop's own exact point and, when an edge was found to project onto,
+    // the same "approach" node on it — regardless of which end of the
+    // search asked for it. Skip up to that known amount, never more: a
+    // leg's real waypoints beyond it may legitimately retrace the one
+    // before it (a dead-end room reachable only one way genuinely is walked
+    // both in and back out through the same real corridor), and those
+    // aren't an artifact to remove — unlike the synthetic pair, they're
+    // real waypoints a stairs/turn marker may need to anchor on. Floors are
+    // compared too, not just (x, z): every floor's stairs sit at the same
+    // (x, z) by design (only the height differs), so two different floors'
+    // stairs points would otherwise look identical to this check.
+    let overlap = 0;
+    while (
+      overlap < 2 &&
+      overlap < legPoints.length - 1 &&
+      overlap < points.length &&
+      legPoints[overlap].floor === points[points.length - 1 - overlap].floor &&
+      dist(legPoints[overlap], points[points.length - 1 - overlap]) < 1e-6
+    ) {
+      overlap++;
+    }
+    const leg = legPoints.slice(overlap);
+    for (let j = 0; j < leg.length - 1; j++) points.push(leg[j]);
+    points.push({ ...leg[leg.length - 1], stopIndex: i });
+  }
+  return { ok: true, points };
 }
