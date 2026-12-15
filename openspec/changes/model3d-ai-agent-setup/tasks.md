@@ -1,11 +1,11 @@
 ## 1. Docs page for browser AIs
 
-- [ ] 1.1 `src/content/docs/en/docs/ai-assistants.md`: address and name at the top, each in its own copyable code block
-- [ ] 1.2 Per app (Claude, ChatGPT, Gemini): direct link to its settings page where it has a stable address, numbered steps matching the current menus, re-checked in the browser
-- [ ] 1.3 Screenshots per step under `src/assets/ai-assistants/`: cropped, no personal data, with alt texts; embed them in the steps
-- [ ] 1.4 Section "Check that it works": the test question "How is the air in room 105?" and an example of a working answer (CO₂ with rating, temperature, time of measurement, explorer link); what it means if the answer has no link or time
-- [ ] 1.5 Date of the last check updated
-- [ ] 1.6 The same in the German page `src/content/docs/docs/ai-assistants.md`, reusing the screenshots
+- [x] 1.1 `src/content/docs/en/docs/ai-assistants.md`: address and name at the top, each in its own copyable code block
+- [x] 1.2 Per app (Claude, ChatGPT, Gemini): direct link to its settings page where it has a stable address, numbered steps matching the current menus, re-checked in the browser
+- [x] 1.3 Screenshots per step under `src/assets/ai-assistants/`: cropped, no personal data, with alt texts; embed them in the steps
+- [x] 1.4 Section "Check that it works": the test question "How is the air in room 105?" and an example of a working answer (CO₂ with rating, temperature, time of measurement, explorer link); what it means if the answer has no link or time
+- [x] 1.5 Date of the last check updated
+- [x] 1.6 The same in the German page `src/content/docs/docs/ai-assistants.md`, reusing the screenshots
 
 ## 2. Guide for AI agents
 
@@ -18,6 +18,6 @@
 ## 3. Check
 
 - [ ] 3.1 `npm ci && npm test && npm run build` in `leoiot-3d/explorer` and `leoiot-3d/mcp`; `npm ci && npm run build` at the root (docs); images build
-- [ ] 3.2 Follow the docs page for one browser app from scratch and ask the test question
+- [x] 3.2 Follow the docs page for one browser app from scratch and ask the test question
 - [ ] 3.3 In a fresh agent session with a shell, paste the prompt plus the test question; confirm the answer and link
 - [ ] 3.4 Update the acceptance criterion of #242 to the wording of the proposal
