@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { markerColour, routeMarkers, stairMarkers, START_COLOUR, stopMarkers, turnMarkers } from '../src/nav/markers';
+import { legColour, markerColour, routeMarkers, stairMarkers, START_COLOUR, stopMarkers, turnMarkers } from '../src/nav/markers';
 import type { RoutePoint } from '../src/nav/route';
 
 function p(x: number, z: number, floor: RoutePoint['floor'] = 'E'): RoutePoint {
@@ -67,19 +67,29 @@ describe('stairMarkers', () => {
 });
 
 describe('stopMarkers', () => {
-  it('marks every stop but the last, naming the room each one reached, as an arrival when reached after a leading point', () => {
-    const points = [
-      p(-5, 0),
-      { ...p(0, 0), stopIndex: 0 },
-      p(5, 0),
-      { ...p(10, 0), stopIndex: 1 },
-      p(15, 0),
-      { ...p(20, 0), stopIndex: 2 },
-    ];
+  const points = [
+    p(-5, 0),
+    { ...p(0, 0), stopIndex: 0 },
+    p(5, 0),
+    { ...p(10, 0), stopIndex: 1 },
+    p(15, 0),
+    { ...p(20, 0), stopIndex: 2 },
+  ];
+
+  it('marks every intermediate stop, naming the room each one reached, as an arrival when reached after a leading point — the last stop excluded by default', () => {
     const markers = stopMarkers(points, ['105', '203', '301']);
     expect(markers).toEqual([
       { kind: 'stop', room: '105', point: points[1], pointIndex: 1, arriving: true },
       { kind: 'stop', room: '203', point: points[3], pointIndex: 3, arriving: true },
+    ]);
+  });
+
+  it('includes the last stop too when includeLast is set, the same way as any other arrival', () => {
+    const markers = stopMarkers(points, ['105', '203', '301'], true);
+    expect(markers).toEqual([
+      { kind: 'stop', room: '105', point: points[1], pointIndex: 1, arriving: true },
+      { kind: 'stop', room: '203', point: points[3], pointIndex: 3, arriving: true },
+      { kind: 'stop', room: '301', point: points[5], pointIndex: 5, arriving: true },
     ]);
   });
 
@@ -88,7 +98,7 @@ describe('stopMarkers', () => {
     expect(stopMarkers(points, ['105', '203'])).toEqual([{ kind: 'stop', room: '105', point: points[0], pointIndex: 0, arriving: false }]);
   });
 
-  it('a single-stop route has no stop markers', () => {
+  it('a single-stop route has no stop markers by default — App never passes includeLast for one, leaving its destination marker-free as before', () => {
     const points = [{ ...p(0, 0), stopIndex: 0 }, p(5, 0)];
     expect(stopMarkers(points, ['105'])).toEqual([]);
   });
@@ -127,5 +137,29 @@ describe('markerColour', () => {
 
   it("never uses the start's red", () => {
     for (let i = 0; i < 32; i++) expect(markerColour(i)).not.toBe(START_COLOUR);
+  });
+});
+
+describe('legColour', () => {
+  it("keeps the single-destination route's plain green as leg 0", () => {
+    expect(legColour(0)).toBe('#2ecc71');
+  });
+
+  it('gives consecutive legs different colours, so a tour visibly changes colour at each stop', () => {
+    expect(legColour(0)).not.toBe(legColour(1));
+    expect(legColour(1)).not.toBe(legColour(2));
+  });
+
+  it('gives the same leg the same colour every time', () => {
+    expect(legColour(3)).toBe(legColour(3));
+  });
+
+  it("never uses the start's red", () => {
+    for (let i = 0; i < 32; i++) expect(legColour(i)).not.toBe(START_COLOUR);
+  });
+
+  it('cycles once past the end of the palette', () => {
+    const paletteSize = new Set(Array.from({ length: 32 }, (_, i) => legColour(i))).size;
+    expect(legColour(0)).toBe(legColour(paletteSize));
   });
 });
