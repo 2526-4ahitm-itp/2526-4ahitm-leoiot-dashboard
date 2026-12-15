@@ -6,7 +6,7 @@ import { cell, HEATMAP_FLOORS, heatmapRooms, type HeatmapKind } from './core/hea
 import { resolveRoom } from './core/roomAddress';
 import { FLOOR_ORDER, floorOf, type FloorId } from './core/rooms';
 import type { RoomStore } from './core/store';
-import { markerColour, routeMarkers, START_COLOUR, type RouteMarker } from './nav/markers';
+import { legColour, markerColour, routeMarkers, START_COLOUR, type RouteMarker } from './nav/markers';
 import { isFloorVisible, knownRooms, routeFloorRuns, routeFloors, routeSegments, routeTo, type RoutePoint } from './nav/route';
 import { HIGHLIGHT_COLOUR, ROOM_BASE_COLOUR } from './scene/materials';
 import type { Model, ViewId } from './scene/models';
@@ -32,6 +32,12 @@ function heatmapAllowed(view: ViewId): view is FloorId {
   return (HEATMAP_FLOORS as readonly string[]).includes(view);
 }
 
+/** One stretch of the route, as {@link App.visibleRuns} hands it to {@link Viewer.showRoute}: every point in one leg, consecutive and currently visible, drawn as its own tube in its own colour. */
+interface ColouredRun {
+  readonly points: RoutePoint[];
+  readonly colour: string;
+}
+
 // The views from the bottom up, for the floor change animation; the gym is
 // not part of it (spec model3d/building-viewer)
 const VIEW_LEVEL: Record<ViewId, number | null> = { U: 0, E: 1, '1': 2, '2': 3, full: 4, T: null };
@@ -40,6 +46,10 @@ export class App {
   private view: ViewId = 'full';
   private heatmap: HeatmapKind | null = null;
   private selected: string | null = null;
+  // Whether `selected` was set by an explicit click (spec: clicking a stop always shows its
+  // panel) rather than the automatic tracking in navigate()/nextStep()/previousStep(), which
+  // only shows a panel once the tracked stop is actually arrived at (see `justArrivedStop`).
+  private selectedManually = false;
   private scheduled = false;
   // The route currently shown, if any, and the floors the *whole* route
   // crosses in order (e.g. ['E', '1', '2']) — used to start on the right
@@ -69,6 +79,38 @@ export class App {
   /** The route's last stop — what every single-destination-era requirement means by "the destination" — or null without an active route. */
   private get destination(): string | null {
     return this.stops.length > 0 ? this.stops[this.stops.length - 1] : null;
+  }
+
+  /**
+   * The stop the route is currently walking towards (or has just reached,
+   * while "step forward" waits to be confirmed) — `this.selected` tracks
+   * this automatically as the route is stepped through, so an earlier stop
+   * stops being selected the moment it's departed, replaced by the one
+   * that's next, instead of staying pinned to the final destination for the
+   * whole walk. Null without an active route.
+   */
+  private get currentTarget(): string | null {
+    if (!this.activeRoute || this.stops.length === 0) return null;
+    const leg = routeSegments(this.activeRoute)[this.revealedSegments - 1].leg;
+    return this.stops[Math.min(leg, this.stops.length - 1)];
+  }
+
+  /**
+   * The stop whose own arrival point is exactly the last point revealed so
+   * far — true only right after confirming arrival there, before any
+   * further step moves on. A stop's own arrival point is always the last
+   * point of the segment it ends (the leg it closes off only increments
+   * right after it, forcing the next point into a new segment), so this is
+   * never true while still walking towards a stop ("on the way") or once a
+   * further step has moved past it ("departing") — only in between. Null
+   * without an active route.
+   */
+  private get justArrivedStop(): string | null {
+    if (!this.activeRoute) return null;
+    const segments = routeSegments(this.activeRoute);
+    const count = segments.slice(0, this.revealedSegments).reduce((sum, s) => sum + s.count, 0);
+    const last = this.activeRoute[count - 1];
+    return last?.stopIndex !== undefined ? this.stops[last.stopIndex] : null;
   }
 
   constructor(
@@ -123,8 +165,13 @@ export class App {
     this.view = view;
     // A heatmap follows the floor; whole building and gym have none
     if (!heatmapAllowed(view)) this.heatmap = null;
-    // The destination stays selected on the floors the route passes before reaching it
-    if (this.selected !== null && this.selected !== this.destination && !this.model(view).rooms.has(this.selected)) this.selected = null;
+    // Any of the active route's own stops stays selected on floors the route passes before
+    // reaching it — not only the destination: `this.selected` now tracks whichever stop is
+    // currently being walked towards (see `currentTarget`), advanced by navigate()/nextStep()/
+    // previousStep() right before they call setView() themselves, so second-guessing it here
+    // by the *new* floor's own room list cleared it right back out on every intermediate floor
+    // crossing before an earlier (non-destination) stop was actually reached.
+    if (this.selected !== null && !this.stops.includes(this.selected) && !this.model(view).rooms.has(this.selected)) this.selected = null;
     this.render();
   }
 
@@ -171,6 +218,8 @@ export class App {
     // on a phone any of the stops too, so its panel never shares its place with the route list (spec model3d/phone-layout)
     if (this.stops.length > 0 && (!this.stops.includes(room) || this.phone)) this.dropRoute();
     this.selected = room;
+    // An explicit click always shows its panel, arrived or not — unlike the automatic tracking below
+    this.selectedManually = true;
     this.watermarkPrefers = 'selected';
     this.render();
   }
@@ -223,8 +272,9 @@ export class App {
     this.stops = stops.map((room) => room.trim());
     this.revealedSegments = 1;
     this.watermarkPrefers = 'destination';
-    // The destination becomes the selected room, replacing any other; like any selection it replaces a heatmap
-    this.selected = this.destination;
+    // The route's first target becomes the selected room, replacing any other; like any selection it replaces a heatmap
+    this.selected = this.currentTarget;
+    this.selectedManually = false;
     this.heatmap = null;
     // The search box names the destination however navigation started (search or "Navigate here")
     this.navigation.setQuery(this.destination!);
@@ -232,9 +282,9 @@ export class App {
     this.onRouteChange(this.stops);
   }
 
-  /** The Clear control: ends the route and deselects its destination (spec model3d/room-navigation). */
+  /** The Clear control: ends the route and deselects whichever of its stops is currently selected (spec model3d/room-navigation). */
   clearRoute(): void {
-    if (this.destination !== null && this.selected === this.destination) this.selected = null;
+    if (this.selected !== null && this.stops.includes(this.selected)) this.selected = null;
     this.dropRoute();
     this.render();
   }
@@ -264,6 +314,8 @@ export class App {
     if (this.revealedSegments >= segments.length) return;
     do this.revealedSegments++;
     while (segments[this.revealedSegments - 1].count < 2 && this.revealedSegments < segments.length);
+    this.selected = this.currentTarget;
+    this.selectedManually = false;
     this.setView(segments[this.revealedSegments - 1].floor);
   }
 
@@ -274,6 +326,8 @@ export class App {
     const segments = routeSegments(this.activeRoute);
     do this.revealedSegments--;
     while (segments[this.revealedSegments - 1].count < 2 && this.revealedSegments > 1);
+    this.selected = this.currentTarget;
+    this.selectedManually = false;
     this.setView(segments[this.revealedSegments - 1].floor);
   }
 
@@ -358,6 +412,15 @@ export class App {
     let lastLeg = -1;
     const runs: RoutePoint[][] = [];
     let current: RoutePoint[] = [];
+    // Deliberately a single, floor-agnostic value, not one tracked per floor:
+    // a stub only ever needs to patch the leg *immediately* following the one
+    // it belongs to (the only leg routeTo()'s overlap-trim actually trimmed
+    // against it) — if that immediate next leg is itself superseded too, the
+    // stub is simply superseded along with it (overwritten here, by this same
+    // branch, whenever that next superseded leg has its own stopIndex; dropped
+    // outright if it doesn't), never carried forward to some unrelated later
+    // floor that happens to share the original stop's floor but was never
+    // trimmed against it at all.
     let pendingStub: number | null = null;
     for (const p of revealed) {
       const pointLeg = leg;
@@ -386,32 +449,99 @@ export class App {
   }
 
   /**
+   * Every point of the *whole* route, mapped to its own true leg (the leg it
+   * belongs to before any increment its own `stopIndex` causes) — by object
+   * identity, so a point `onScreenRoute` has relocated or duplicated (its
+   * stub-retracing, see {@link onScreenRoute}'s `pendingStub`) still reports
+   * the same leg it always had. A leg can't be recomputed by counting
+   * `stopIndex`-tagged points while scanning `runs` itself: `onScreenRoute`
+   * deliberately drops a fully-superseded stop's own point from `runs`
+   * entirely (cascading, once two or more consecutive legs share a floor —
+   * each confirmation erases the one before it, not just the very first), so
+   * a running counter over `runs` alone undercounts every point after the
+   * gap, shifting every leg (and so every colour) from there on.
+   */
+  private pointLegs(): Map<RoutePoint, number> {
+    const legs = new Map<RoutePoint, number>();
+    if (!this.activeRoute) return legs;
+    let leg = 0;
+    for (const p of this.activeRoute) {
+      legs.set(p, leg);
+      if (p.stopIndex !== undefined) leg++;
+    }
+    return legs;
+  }
+
+  /**
+   * The leg `run[i]` counts as belonging to for colouring and leg-scoping —
+   * `legs`' own identity, except a run's first (up to) two points when the
+   * run starts with a retraced stub (`run[0].stopIndex !== undefined`),
+   * which belong to the leg *leaving* that stop instead (see
+   * {@link visibleRuns}'s own doc for why): those two points exist purely to
+   * patch that leg's own trimmed start, not to mark the arrival that's just
+   * been cleared from this floor.
+   */
+  private effectiveLeg(run: readonly RoutePoint[], i: number, legs: Map<RoutePoint, number>): number {
+    const isStub = run.length > 0 && run[0].stopIndex !== undefined;
+    return isStub && i <= 1 ? run[0].stopIndex! + 1 : legs.get(run[i])!;
+  }
+
+  /**
    * `runs`, further split wherever a point isn't part of what's currently
    * shown: on a floor that isn't currently stacked in at all (the stacking
    * rule, {@link isFloorVisible}), or belonging to a leg one past the one
    * being walked — `revealedRoute`'s one-point lookahead past the reveal
    * boundary, there only so a stairs marker at that boundary can be found
-   * one step before its own floor is itself revealed. Used only for what's
-   * actually drawn; {@link visibleRouteMarkers} uses `runs` unsplit by
-   * either rule, so that lookahead point still does its job there, and its
-   * own final per-marker visibility check excludes a marker anchored on a
-   * floor not currently stacked in, the equivalent of the first rule here.
+   * one step before its own floor is itself revealed. Also split at every
+   * leg boundary within an otherwise-unbroken run — `onScreenRoute` keeps a
+   * floor's passage from two different legs joined into one array whenever
+   * neither is superseded, but each leg still gets its own tube here, in its
+   * own colour ({@link legColour}).
+   *
+   * A run's own first (up to) two points are coloured by the leg *leaving*
+   * the stop there, not {@link pointLegs}' own identity — whenever
+   * `onScreenRoute` starts a run with its retraced stub (the room point then
+   * its door, there so the departing leg's tube has somewhere to connect to:
+   * see its own `pendingStub`), those two points exist purely to patch
+   * *that* leg's trimmed start, and belong to it colour-wise, not to the
+   * arriving leg that's just been cleared from this floor — showing them in
+   * the old colour would leave a visible fragment of a leg that's no longer
+   * there to have walked. A run that doesn't start with a stub has no such
+   * exception: its first point's own leg, from `pointLegs`, is used as-is,
+   * the shared carry-over anchor from the leg-boundary split below.
+   *
+   * Used only for what's actually drawn; {@link visibleRouteMarkers} uses
+   * `runs` unsplit by any of this, so the lookahead point still does its job
+   * there, and its own final per-marker visibility check excludes a marker
+   * anchored on a floor not currently stacked in, the equivalent of the
+   * first rule here.
    */
-  private visibleRuns(runs: readonly (readonly RoutePoint[])[], currentLeg: number): RoutePoint[][] {
-    let leg = 0;
-    const out: RoutePoint[][] = [];
+  private visibleRuns(runs: readonly (readonly RoutePoint[])[], currentLeg: number): ColouredRun[] {
+    const legs = this.pointLegs();
+    const out: ColouredRun[] = [];
+    let current: RoutePoint[] = [];
+    let currentRunLeg = 0;
+    const flush = () => {
+      if (current.length > 0) out.push({ points: current, colour: legColour(currentRunLeg) });
+      current = [];
+    };
     for (const run of runs) {
-      let current: RoutePoint[] = [];
-      for (const p of run) {
-        const pointLeg = leg;
-        if (p.stopIndex !== undefined) leg++;
-        if (pointLeg <= currentLeg && isFloorVisible(p.floor, this.view)) current.push(p);
-        else {
-          if (current.length > 0) out.push(current);
-          current = [];
+      for (let i = 0; i < run.length; i++) {
+        const p = run[i];
+        const pointLeg = this.effectiveLeg(run, i, legs);
+        if (pointLeg > currentLeg || !isFloorVisible(p.floor, this.view)) {
+          flush();
+          continue;
         }
+        if (current.length > 0 && pointLeg !== currentRunLeg) {
+          const boundary = current[current.length - 1];
+          flush();
+          current = [boundary];
+        }
+        currentRunLeg = pointLeg;
+        current.push(p);
       }
-      if (current.length > 0) out.push(current);
+      flush();
     }
     return out;
   }
@@ -452,14 +582,18 @@ export class App {
       const currentLeg = segments[this.revealedSegments - 1].leg;
       const runs = this.onScreenRoute(this.revealedRoute());
       this.viewer.showRoute(this.visibleRuns(runs, currentLeg));
-      // The 3D view always reveals the route floor by floor; on a phone the legend lists all of it
+      // The 3D view always reveals the route floor by floor; on a phone the legend lists all of it.
+      // The start only ever marks leg 0 (entrance to the first stop) — once the route has moved
+      // past it onto a later leg, the walker no longer passes through the entrance at all, so it
+      // stops showing even on its own floor, regardless of whether the stacking rule still shows
+      // that floor beneath whichever one is current.
       const start = this.activeRoute[0];
-      const startShown = isFloorVisible(start.floor, this.view);
-      const visible = this.visibleRouteMarkers(runs);
+      const startShown = currentLeg === 0 && isFloorVisible(start.floor, this.view);
+      const visible = this.visibleRouteMarkers(runs, currentLeg);
       this.viewer.setRouteMarkers([...(startShown ? [this.startDot(start)] : []), ...this.routeMarkerDots(visible)]);
       // The legend lists the start like the markers: always on a phone, otherwise once its floor is shown
       this.routeLegend.update(
-        this.routeLegendSections(this.phone ? this.visibleRouteMarkers(runs, true) : visible, this.phone || startShown ? start : null),
+        this.routeLegendSections(this.phone ? this.visibleRouteMarkers(runs, currentLeg, true) : visible, this.phone || startShown ? start : null),
         true,
         this.phone && !this.routeSheetOpen,
       );
@@ -474,9 +608,16 @@ export class App {
     this.viewer.setLabels(labels);
     this.watermark.show(this.watermarkPrefers === 'selected' ? (this.selected ?? this.destination) : (this.destination ?? this.selected));
 
-    // On a phone navigating highlights the destination without its panel (spec model3d/phone-layout)
-    const destinationOnPhone = this.phone && this.activeRoute !== null && this.selected === this.destination;
-    if (this.selected === null || destinationOnPhone) this.panel.hide();
+    // On a phone navigating highlights the current stop without its panel (spec model3d/phone-layout):
+    // `select()` already drops the route before selecting any room on phone, so a selected room during
+    // an active route there is always one of its stops (the auto-tracked current target), never a manual pick.
+    const stopOnPhone = this.phone && this.activeRoute !== null && this.selected !== null && this.stops.includes(this.selected);
+    // The auto-tracked current target's panel waits for actual arrival — not while still walking
+    // towards it, and not once a further step has moved past it — same as the highlighted-stop
+    // colour does already by tracking `selected` itself; a room picked by an explicit click always
+    // shows its panel regardless (spec "Selecting another room ends navigation").
+    const arrivedAtSelected = this.selectedManually || this.selected === this.justArrivedStop;
+    if (this.selected === null || stopOnPhone || !arrivedAtSelected) this.panel.hide();
     else this.panel.show(this.selected, this.store.get(this.selected), now);
   }
 
@@ -492,18 +633,38 @@ export class App {
    * — `onScreenRoute` can repeat a point (the room/door stub, shown both
    * arriving and departing) or shift everything after it, so a position-based
    * key would drift out of sync with the one `this.activeRoute` was keyed by.
-   * `wholeRoute` (the phone layout's route list) skips the current-floor
-   * filter, listing every not-yet-superseded marker regardless of which
-   * floor is shown — `runs` has already dropped anything superseded, so
-   * this only ever widens which *floors'* markers are included, never which
-   * leg's.
+   *
+   * Filtered to the leg currently being walked (see {@link effectiveLeg}),
+   * not every leg not yet superseded by a *later* leg sharing its floor: a
+   * floor the *current* leg itself still crosses stays fully visible (the
+   * "multi-floor route reveals one floor at a time" history), but an earlier,
+   * already-confirmed leg's own markers — a stop's "depart from" among them —
+   * stop counting as current the moment the route moves past them, even on a
+   * floor the stacking rule would otherwise keep stacked in. `wholeRoute`
+   * (the phone layout's route list) skips both this and the current-floor
+   * filter, listing every not-yet-superseded marker of the whole walk so far.
    */
-  private visibleRouteMarkers(runs: readonly (readonly RoutePoint[])[], wholeRoute = false): { marker: RouteMarker; colour: string }[] {
+  private visibleRouteMarkers(
+    runs: readonly (readonly RoutePoint[])[],
+    currentLeg: number,
+    wholeRoute = false,
+  ): { marker: RouteMarker; colour: string }[] {
     if (!this.activeRoute) return [];
-    const colours = new Map(routeMarkers(this.activeRoute, this.stops).map((marker, i) => [marker.point, markerColour(i)] as const));
+    const legs = this.pointLegs();
+    // On screen, unlike in print (`printSheet`, which words the destination's own arrival
+    // separately and would otherwise double it up), the last stop of a multi-stop tour gets
+    // the same arrival marker every earlier stop already does — a single-destination route
+    // (one stop) still gets none, matching its own existing, marker-free "selected" treatment.
+    const includeLastStop = this.stops.length > 1;
+    const colours = new Map(
+      routeMarkers(this.activeRoute, this.stops, includeLastStop).map((marker, i) => [marker.point, markerColour(i)] as const),
+    );
     return runs
-      .flatMap((run) => routeMarkers(run, this.stops))
-      .map((marker) => ({ marker, colour: colours.get(marker.point)! }))
+      .flatMap((run) =>
+        routeMarkers(run, this.stops, includeLastStop).map((marker) => ({ marker, leg: this.effectiveLeg(run, marker.pointIndex, legs) })),
+      )
+      .filter(({ leg }) => wholeRoute || leg === currentLeg)
+      .map(({ marker }) => ({ marker, colour: colours.get(marker.point)! }))
       .filter(({ marker }) => wholeRoute || isFloorVisible(marker.point.floor, this.view));
   }
 
@@ -520,7 +681,17 @@ export class App {
     return { position: new Vector3(start.x, start.y + MARKER_Y_OFFSET, start.z), colour: START_COLOUR, radius: START_RADIUS };
   }
 
-  /** Groups the given markers into one legend section per floor, top-to-bottom in the building's own order (same as the floor buttons), not the order the route visits them; `start`, if given, comes first in its floor's section. */
+  /**
+   * Groups the given markers into one legend section per floor, in the order
+   * the route itself reveals them — a `Map`'s insertion order, keyed by each
+   * floor's own first marker (or `start`, inserted first when given, since
+   * it's always the route's own first point) — so a later-revealed floor's
+   * section always appears below the one before it, never above, whichever
+   * way the building's floors happen to stack. `visible` must already be in
+   * walked order (as `visibleRouteMarkers`/`routeMarkers` produce it) for
+   * that first-marker-per-floor order to match when each floor was actually
+   * first walked onto.
+   */
   private routeLegendSections(visible: { marker: RouteMarker; colour: string }[], start: RoutePoint | null = null): LegendSection[] {
     const byFloor = new Map<FloorId, { colour: string; text: string }[]>();
     if (start) byFloor.set(start.floor, [{ colour: START_COLOUR, text: strings.routeMarker.start }]);
@@ -529,10 +700,7 @@ export class App {
       entries.push({ colour, text: this.markerText(marker) });
       byFloor.set(marker.point.floor, entries);
     }
-    return FLOOR_ORDER.filter((floor) => byFloor.has(floor)).map((floor) => ({
-      title: strings.views[floor],
-      entries: byFloor.get(floor)!,
-    }));
+    return [...byFloor].map(([floor, entries]) => ({ title: strings.views[floor], entries }));
   }
 
   /**
