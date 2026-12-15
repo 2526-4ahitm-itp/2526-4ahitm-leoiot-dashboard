@@ -23,6 +23,18 @@ LeoIoT 3D
 
 No authentication: leave every OAuth or API key field empty.
 
+## On a phone?
+
+You set the server up once, then just ask your questions. Where you can set it up:
+
+| App | Set up on a phone | Set up on a computer |
+|---|---|---|
+| Claude | yes, in the Claude app | yes |
+| ChatGPT | no, not in the ChatGPT app | yes, on chatgpt.com in the browser |
+| Gemini | only with a workaround: open gemini.google.com in the phone's browser and switch on **Desktop site** in the browser menu (the page is made for large screens) | yes, on gemini.google.com in the browser |
+
+The steps and screenshots below show the browser on a computer.
+
 ## Claude
 
 1. In the sidebar on the left, click **Plugins**.

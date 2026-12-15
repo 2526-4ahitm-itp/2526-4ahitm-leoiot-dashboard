@@ -23,6 +23,18 @@ LeoIoT 3D
 
 Keine Authentifizierung: alle Felder für OAuth oder API-Schlüssel leer lassen.
 
+## Am Handy?
+
+Der Server wird einmal eingerichtet, danach stellt man einfach seine Fragen. Wo das Einrichten geht:
+
+| App | Einrichten am Handy | Einrichten am Computer |
+|---|---|---|
+| Claude | ja, in der Claude-App | ja |
+| ChatGPT | nein, nicht in der ChatGPT-App | ja, auf chatgpt.com im Browser |
+| Gemini | nur mit einem Umweg: gemini.google.com im Browser des Handys öffnen und im Browsermenü **Desktop-Website** einschalten (die Seite ist für große Bildschirme gemacht) | ja, auf gemini.google.com im Browser |
+
+Die Schritte und Screenshots unten zeigen den Browser am Computer.
+
 ## Claude
 
 1. In der Seitenleiste links auf **Plugins** klicken.
