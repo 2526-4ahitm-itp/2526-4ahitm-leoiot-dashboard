@@ -18,11 +18,16 @@ export function stopLimitReached(pendingStops: number, phone: boolean): boolean 
   return phone && pendingStops >= PHONE_MAX_STOPS;
 }
 
-/** A button whose visible text is `long` on larger screens and `short` in the phone layout (styles.css), named `long` for screen readers. */
+/** Gives `button` the visible text `long` on larger screens and `short` in the phone layout (styles.css), named `name` for screen readers. */
+function setLabels(button: HTMLButtonElement, long: string, short: string, name = long): void {
+  button.replaceChildren(el('span', 'label-long', long), el('span', 'label-short', short));
+  button.setAttribute('aria-label', name);
+}
+
+/** A button labelled as in {@link setLabels}. */
 function shortLabelButton(className: string, long: string, short: string, name = long): HTMLButtonElement {
   const button = el('button', className);
-  button.append(el('span', 'label-long', long), el('span', 'label-short', short));
-  button.setAttribute('aria-label', name);
+  setLabels(button, long, short, name);
   return button;
 }
 
@@ -48,6 +53,8 @@ export class Navigation {
   private rooms: readonly string[] = [];
   // Stops already committed with "add stop", waiting for "go"; the box's own current room, if any, is the implicit final stop.
   private pendingStops: string[] = [];
+  // The added stop being corrected in the field, if any: "Add stop" saves it back at its place
+  private editing: number | null = null;
   private phone: boolean;
 
   onNavigate: (stops: string[]) => void = () => undefined;
@@ -69,12 +76,19 @@ export class Navigation {
     this.toggle.setAttribute('aria-expanded', 'false');
     this.toggle.addEventListener('click', () => this.setOpen(this.panel.hidden));
     this.input.addEventListener('input', () => this.renderSuggestions());
-    // Enter in the search box does the same as "Go"
+    // Enter in the search box does the same as "Go"; while a stop is being corrected it saves it, Escape cancels
     this.input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.isComposing) return;
+      if (e.isComposing) return;
+      if (e.key === 'Escape' && this.editing !== null) {
+        e.preventDefault();
+        this.stopEditing();
+        return;
+      }
+      if (e.key !== 'Enter') return;
       e.preventDefault();
       this.suggestions.replaceChildren();
-      this.go();
+      if (this.editing !== null) this.addStop();
+      else this.go();
     });
     this.addStopButton.addEventListener('click', () => this.addStop());
     this.goButton.addEventListener('click', () => this.go());
@@ -121,10 +135,11 @@ export class Navigation {
 
   /** Puts `room` into the search box (empty string empties it) and drops any pending stops — called once a route starts (where `room` is its destination) or is cleared (where it's `''`), never while still being built. */
   setQuery(room: string): void {
-    this.input.value = room;
-    this.suggestions.replaceChildren();
+    this.editing = null;
     this.pendingStops = [];
     this.renderPendingStops();
+    this.input.value = room;
+    this.suggestions.replaceChildren();
   }
 
   /** An itinerary from the address that cannot be routed for another reason: the search opens and says why. */
@@ -174,12 +189,20 @@ export class Navigation {
     this.pendingStopsList.replaceChildren(
       ...this.pendingStops.map((room, i) => {
         const item = el('li', 'nav-pending-stop');
-        const remove = shortLabelButton('button nav-pending-stop-remove', strings.navigation.removeStop, '×', strings.navigation.removeStopNamed(room));
-        remove.addEventListener('click', () => {
-          this.pendingStops.splice(i, 1);
-          this.renderPendingStops();
-        });
-        item.append(el('span', 'nav-pending-stop-number', String(i + 1)), el('span', 'nav-pending-stop-room', room), remove);
+        item.classList.toggle('nav-pending-stop-editing', i === this.editing);
+        // The chip itself is the edit control in the phone layout; larger screens show an "Edit" button instead
+        const chip = el('button', 'nav-pending-stop-chip');
+        chip.append(el('span', 'nav-pending-stop-number', String(i + 1)), el('span', 'nav-pending-stop-room', room));
+        chip.setAttribute('aria-label', strings.navigation.editStopNamed(room));
+        chip.setAttribute('aria-pressed', String(i === this.editing));
+        chip.addEventListener('click', () => this.toggleEditing(i));
+        const editButton = el('button', 'button nav-pending-stop-edit', strings.navigation.editStop);
+        editButton.setAttribute('aria-label', strings.navigation.editStopNamed(room));
+        editButton.addEventListener('click', () => this.toggleEditing(i));
+        const remove = el('button', 'button nav-pending-stop-remove', strings.navigation.removeStop);
+        remove.setAttribute('aria-label', strings.navigation.removeStopNamed(room));
+        remove.addEventListener('click', () => this.removeStop(i));
+        item.append(chip, editButton, remove);
         return item;
       }),
     );
@@ -188,9 +211,50 @@ export class Navigation {
     this.applyStopLimit();
   }
 
-  /** In the phone layout, with the most stops a tour can have, no further room can be entered or added; "Go" starts the tour. */
+  /** Starts correcting added stop `i` in the field, or stops if it is the one being corrected. */
+  private toggleEditing(i: number): void {
+    if (this.editing === i) {
+      this.stopEditing();
+      return;
+    }
+    this.hideError();
+    this.editing = i;
+    this.renderPendingStops();
+    this.input.value = this.pendingStops[i];
+    this.suggestions.replaceChildren();
+    this.input.focus();
+    this.input.select();
+  }
+
+  /** Leaves the stop being corrected as it was. */
+  private stopEditing(): void {
+    this.editing = null;
+    this.input.value = '';
+    this.suggestions.replaceChildren();
+    this.renderPendingStops();
+  }
+
+  private removeStop(i: number): void {
+    this.pendingStops.splice(i, 1);
+    if (this.editing === i) {
+      this.editing = null;
+      this.input.value = '';
+    } else if (this.editing !== null && this.editing > i) this.editing--;
+    this.renderPendingStops();
+  }
+
+  /**
+   * In the phone layout, with the most stops a tour can have, no further room can be entered or added;
+   * "Go" starts the tour. Correcting one of them is still possible. While a stop is being corrected,
+   * "Add stop" saves it and the keyboard's action key reads "Done".
+   */
   private applyStopLimit(): void {
-    const full = stopLimitReached(this.pendingStops.length, this.phone);
+    const editing = this.editing !== null;
+    if (editing) setLabels(this.addStopButton, strings.navigation.saveStop, strings.navigation.saveStopShort);
+    else setLabels(this.addStopButton, strings.navigation.addStop, strings.navigation.addStopShort);
+    this.addStopButton.classList.toggle('nav-add-stop-saving', editing);
+    this.input.enterKeyHint = editing ? 'done' : 'go';
+    const full = !editing && stopLimitReached(this.pendingStops.length, this.phone);
     this.addStopButton.disabled = full;
     this.input.disabled = full;
     this.input.placeholder = full ? strings.navigation.stopLimit(PHONE_MAX_STOPS) : strings.navigation.searchPlaceholder;
@@ -200,9 +264,22 @@ export class Navigation {
     }
   }
 
-  /** Adds the box's current room as a further stop — not the itinerary's last one, which "go" supplies from the box directly. */
+  /**
+   * Adds the box's current room as a further stop — not the itinerary's last one, which "go" supplies
+   * from the box directly — or, while a stop is being corrected, puts it back at that stop's place.
+   */
   private addStop(): void {
     const room = this.input.value.trim();
+    if (this.editing !== null) {
+      if (!room) return;
+      this.hideError();
+      this.pendingStops[this.editing] = room;
+      this.editing = null;
+      this.input.value = '';
+      this.suggestions.replaceChildren();
+      this.renderPendingStops();
+      return;
+    }
     if (!room || stopLimitReached(this.pendingStops.length, this.phone)) return;
     this.hideError();
     this.pendingStops.push(room);
@@ -212,6 +289,9 @@ export class Navigation {
   }
 
   private go(): void {
+    // A stop still being corrected is saved first; the field then holds no further stop
+    if (this.editing !== null) this.addStop();
+    if (this.editing !== null) return;
     const room = this.input.value.trim();
     const stops = room ? [...this.pendingStops, room] : [...this.pendingStops];
     if (stops.length === 0) return;

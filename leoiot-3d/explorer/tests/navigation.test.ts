@@ -18,7 +18,16 @@ describe('navigation strings', () => {
     expect(strings.navigation.addStopShort).toBe('+ Stop');
   });
 
-  it('a chip\'s remove button names its room', () => expect(strings.navigation.removeStopNamed('203')).toBe('Remove 203'));
+  it('a stop\'s buttons name its room; remove shows X', () => {
+    expect(strings.navigation.removeStop).toBe('X');
+    expect(strings.navigation.removeStopNamed('203')).toBe('Remove 203');
+    expect(strings.navigation.editStopNamed('203')).toBe('Edit 203');
+  });
+
+  it('while a stop is corrected, "Add stop" saves it', () => {
+    expect(strings.navigation.saveStop).toBe('Save');
+    expect(strings.navigation.saveStopShort).toBe('✓ Save');
+  });
 
   it('the field says the limit, the hint what to do', () => {
     expect(strings.navigation.stopLimit(5)).toBe('Max. 5 stops');

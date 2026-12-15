@@ -46,6 +46,17 @@ A chip is the existing `li.nav-pending-stop`, restyled on phones only:
 - the × keeps the accessible name "Remove" plus the room, e.g. `aria-label="Remove 203"`, and gets a 44 × 44 tap area, so the chip is 44 px high;
 - the label text "Remove" is hidden on phones; larger screens keep it.
 
+### D2a Correcting a stop
+`Navigation` keeps `editing`, the index of the stop being corrected:
+- Starting a correction fills and focuses the field, and selects its text so typing replaces it.
+- "Add stop" then reads "Save" ("✓ Save" on a phone) and writes the field back at that index.
+- Enter saves; Escape, or the same stop's control again, cancels.
+- "Go" saves first, so the field is not added as one more stop.
+- While a stop is being corrected, the phone limit does not disable the field, so a full tour can still be corrected.
+- Removing the stop being corrected cancels the correction; removing one before it shifts the index.
+
+On a phone the chip (number and room) is a `<button>` and is the edit control. On larger screens the same button is clickable too, and a visible "Edit" button sits beside it, as asked for desktop. Both have the name "Edit <room>". The remove control reads "X" in both layouts and keeps the name "Remove <room>".
+
 ### D3 Short label, same control
 On phones, CSS swaps the visible text of "Add stop" for "+ Stop": the button carries both spans and the phone block hides the long one. `aria-label` stays "Add stop" for screen readers. That takes about 64 px. With Go (44 px) and Clear (about 56 px) and the gaps, the field keeps about 150 px at 360 wide and about 110 px at 320 wide, so it needs `min-width: 110px`.
 

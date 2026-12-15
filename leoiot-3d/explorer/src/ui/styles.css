@@ -182,8 +182,37 @@ body,
   font-size: 12px;
 }
 
-.nav-pending-stop-room {
+/* Number and room: the edit control of a stop (in the phone layout the only one) */
+.nav-pending-stop-chip {
   flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.nav-pending-stop-edit {
+  padding: 3px 9px;
+  font-size: 12px;
+}
+
+/* The stop being corrected in the field */
+.nav-pending-stop-editing {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.nav-add-stop-saving {
+  color: #0a2e18;
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 /* Position of the stop in the tour */
@@ -822,18 +851,30 @@ body,
   }
 
   .nav-pending-stop {
-    gap: 6px;
+    gap: 0;
     min-height: 44px;
-    padding: 0 0 0 10px;
+    padding: 0;
     border-radius: 22px;
     font-size: 15px;
+  }
+
+  /* The whole chip but its X is the edit control: tap it to correct the stop */
+  .nav-pending-stop-chip {
+    min-height: 44px;
+    padding: 0 4px 0 10px;
+    border-radius: 22px 0 0 22px;
+  }
+
+  .nav-pending-stop-edit {
+    display: none;
   }
 
   .nav-pending-stop-remove {
     width: 44px;
     height: 44px;
     padding: 0;
-    font-size: 20px;
+    font-size: 16px;
+    font-weight: 600;
     line-height: 1;
     background: none;
     border: 0;

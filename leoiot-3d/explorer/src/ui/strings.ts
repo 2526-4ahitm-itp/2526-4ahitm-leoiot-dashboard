@@ -53,8 +53,12 @@ export const strings = {
     addStop: 'Add stop',
     // "Add stop" in the phone layout (spec model3d/phone-layout)
     addStopShort: '+ Stop',
-    removeStop: 'Remove',
+    removeStop: 'X',
     removeStopNamed: (room: string) => `Remove ${room}`,
+    editStop: 'Edit',
+    editStopNamed: (room: string) => `Edit ${room}`,
+    saveStop: 'Save',
+    saveStopShort: '✓ Save',
     stopLimit: (max: number) => `Max. ${max} stops`,
     stopLimitHint: 'Tap Go to start.',
     clear: 'Clear',

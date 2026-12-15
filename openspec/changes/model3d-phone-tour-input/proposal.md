@@ -9,8 +9,9 @@ On a phone, building a tour with several stops is unusable (issue #239). The pho
   - The stops added so far go below it as numbered chips (`1 105 ×`, `2 203 ×`, …). The first stop sits at the left of the first chip line, and the chips continue on the next line. Each × removes its stop and is large enough to tap.
   - The box grows with its chips. The info panel and the route list are placed below its real height, which is measured, instead of a fixed 74 px.
 - The phone keyboard's action key reads "Go" and starts the route, like Enter does now.
+- An added stop can be corrected in place: on a phone by tapping its chip, on larger screens with a new "Edit" button beside it. The field then holds the stop, and "Save" puts it back at the same position. The remove control reads "X" everywhere.
 - A tour planned on a phone has at most 5 stops, because a phone screen has no room for more chips. At 5, "+ Stop" and the field are disabled and the field says that "Go" starts the tour. Larger screens keep their current behaviour; the address still carries up to 10 stops.
-- Larger screens are unchanged.
+- Larger screens keep their layout, with the stops numbered, an "Edit" button and "X" to remove.
 
 ## Capabilities
 
@@ -19,6 +20,7 @@ On a phone, building a tour with several stops is unusable (issue #239). The pho
 
 ### Modified Capabilities
 - `model3d/phone-layout`: "The search box is always shown on a phone" covers adding stops: one row for the field and buttons, the added stops as chips below it, and the panel and route list placed below the box's real height.
+- `model3d/room-navigation`: adds "An added stop can be corrected" (both layouts).
 
 ## Impact
 

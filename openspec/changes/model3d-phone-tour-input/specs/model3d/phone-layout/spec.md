@@ -8,12 +8,12 @@ Its first row SHALL hold the search field, the control that adds the entered roo
 - The field SHALL keep at least 110 CSS pixels of width and a single line's height, however many stops have been added.
 
 The stops added so far SHALL be shown below the first row, as chips in the order they were added, filling each line from left to right and continuing on the next line:
-- Each chip shows its position (1, 2, …), its room id and a control that removes that stop.
+- Each chip shows its position (1, 2, …), its room id and a control labelled "X" that removes that stop. Tapping the chip itself corrects the stop (`model3d/room-navigation`, "An added stop can be corrected"); while one is corrected, "+ Stop" reads "✓ Save" and the keyboard's action key "Done".
 - The chips SHALL wrap onto further lines instead of narrowing the first row.
 - Every chip's remove control SHALL be at least 44 × 44 CSS pixels to tap.
 - With no stops added, no chip row SHALL be shown.
 
-The phone keyboard's action key SHALL be labelled as "Go" and start navigation like Enter. A tour planned on a phone SHALL have at most 5 stops: with 5 stops added, the add-stop control and the search field SHALL be disabled, the field SHALL say that 5 stops is the maximum, a note after the last chip SHALL say that "Go" starts the tour, and "Go" SHALL start navigation over the 5 added stops. Removing a stop SHALL enable both again. The limit SHALL NOT apply outside the phone layout.
+The phone keyboard's action key SHALL be labelled as "Go" and start navigation like Enter. A tour planned on a phone SHALL have at most 5 stops: with 5 stops added and none being corrected, the add-stop control and the search field SHALL be disabled, the field SHALL say that 5 stops is the maximum, a note after the last chip SHALL say that "Go" starts the tour, and "Go" SHALL start navigation over the 5 added stops. Removing a stop SHALL enable both again. The limit SHALL NOT apply outside the phone layout.
 
 The info panel of a selected room, and the route list, SHALL be placed below the search box's actual height, so that neither overlaps it however many chip lines it has. Suggestions and error messages of the search MAY lie over the controls below the box while they are shown.
 
