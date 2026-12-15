@@ -96,6 +96,12 @@ export class Navigation {
     this.renderPendingStops();
   }
 
+  /** An itinerary from the address that cannot be routed for another reason: the search opens and says why. */
+  reportProblem(message: string): void {
+    this.setOpen(true);
+    this.showError(message);
+  }
+
   hideError(): void {
     this.error.hidden = true;
   }

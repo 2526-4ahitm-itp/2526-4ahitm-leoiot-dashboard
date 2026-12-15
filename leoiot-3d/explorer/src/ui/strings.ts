@@ -62,6 +62,15 @@ export const strings = {
     collapseSheet: 'Hide route steps',
     expandSheet: 'Show route steps',
   },
+  // The QR code popup of larger screens (spec model3d/route-qr-code)
+  qr: {
+    expand: '◂ QR',
+    expandLabel: 'Show QR code to open this on a phone',
+    collapseLabel: 'Hide QR code',
+    hintStart: 'Scan with your phone to open the 3D explorer.',
+    hintRoute: 'Scan with your phone to open this route.',
+    codeLabel: (url: string) => `QR code for ${url}`,
+  },
   routePrint: {
     title: (room: string) => `Route to ${room}`,
     start: 'Start at the entrance.',
