@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isKnownRoom, PHONE_MAX_STOPS, stopLimitReached } from '../src/ui/navigation';
+import { isKnownRoom, PHONE_MAX_STOPS, searchButtonsDisabled, stopLimitReached } from '../src/ui/navigation';
 import { strings } from '../src/ui/strings';
 
 describe('stopLimitReached', () => {
@@ -16,6 +16,24 @@ describe('isKnownRoom', () => {
   const rooms = new Set(['105', '203', 'U74.1']);
   it.each(['105', ' 203 ', 'U74.1'])('%j can be saved', (v) => expect(isKnownRoom(v, rooms)).toBe(true));
   it.each(['', '201', 'u74.1', '10'])('%j cannot', (v) => expect(isKnownRoom(v, rooms)).toBe(false));
+});
+
+describe('searchButtonsDisabled', () => {
+  const rooms = new Set(['105', '203']);
+  const s = (value: string, pendingStops = 0, editing = false, phone = false) => searchButtonsDisabled({ value, pendingStops, editing, phone }, rooms);
+
+  it('a room of the building: both usable', () => expect(s('105')).toEqual({ addStop: false, go: false }));
+  it('an unknown room: both greyed out', () => expect(s('201')).toEqual({ addStop: true, go: true }));
+  it('a partly typed room: both greyed out', () => expect(s('10')).toEqual({ addStop: true, go: true }));
+  it('empty field, no stops: both greyed out', () => expect(s('')).toEqual({ addStop: true, go: true }));
+  it('empty field with stops: Go starts them', () => expect(s('', 2)).toEqual({ addStop: true, go: false }));
+  it('unknown room with stops: Go greyed out too', () => expect(s('201', 2)).toEqual({ addStop: true, go: true }));
+  it('phone limit: no further stop, Go still', () => expect(s('', 5, false, true)).toEqual({ addStop: true, go: false }));
+  it('correcting: Save and Go only with a room', () => {
+    expect(s('203', 3, true)).toEqual({ addStop: false, go: false });
+    expect(s('201', 3, true)).toEqual({ addStop: true, go: true });
+  });
+  it('correcting a full phone tour is still possible', () => expect(s('203', 5, true, true)).toEqual({ addStop: false, go: false }));
 });
 
 describe('navigation strings', () => {

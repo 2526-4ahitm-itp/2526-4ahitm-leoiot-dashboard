@@ -7,6 +7,7 @@
 - [x] 1.5 `ResizeObserver` writes the navigation element's height plus 8 px into `--below-search`
 - [x] 1.6 Strings in `strings.ts`
 - [x] 1.7 Correcting a stop: chip (phone) and "Edit" (larger screens) fill the field, "Save"/"✓ Save" writes it back in place, Enter saves, Escape cancels, "Go" saves first; "Save" is disabled unless the field holds a room of the building; the remove control reads "X"
+- [x] 1.8 "Add stop" and "Go" are greyed out unless the field holds a room of the building ("Go" also with an empty field and added stops); Enter says why
 
 ## 2. Phone styles
 
