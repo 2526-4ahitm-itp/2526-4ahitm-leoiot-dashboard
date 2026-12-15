@@ -18,6 +18,11 @@ export function stopLimitReached(pendingStops: number, phone: boolean): boolean 
   return phone && pendingStops >= PHONE_MAX_STOPS;
 }
 
+/** Whether `value`, trimmed, is one of `rooms`: only such a room can replace a stop being corrected. */
+export function isKnownRoom(value: string, rooms: ReadonlySet<string>): boolean {
+  return rooms.has(value.trim());
+}
+
 /** Gives `button` the visible text `long` on larger screens and `short` in the phone layout (styles.css), named `name` for screen readers. */
 function setLabels(button: HTMLButtonElement, long: string, short: string, name = long): void {
   button.replaceChildren(el('span', 'label-long', long), el('span', 'label-short', short));
@@ -51,6 +56,7 @@ export class Navigation {
   private readonly nextStepButton = el('button', 'button floor-step', strings.navigation.nextStep);
   private readonly error = el('p', 'nav-error');
   private rooms: readonly string[] = [];
+  private roomSet: ReadonlySet<string> = new Set();
   // Stops already committed with "add stop", waiting for "go"; the box's own current room, if any, is the implicit final stop.
   private pendingStops: string[] = [];
   // The added stop being corrected in the field, if any: "Add stop" saves it back at its place
@@ -75,7 +81,12 @@ export class Navigation {
 
     this.toggle.setAttribute('aria-expanded', 'false');
     this.toggle.addEventListener('click', () => this.setOpen(this.panel.hidden));
-    this.input.addEventListener('input', () => this.renderSuggestions());
+    this.input.addEventListener('input', () => {
+      // A "not found" for the room being corrected is out of date once it changes
+      if (this.editing !== null) this.hideError();
+      this.renderSuggestions();
+      this.applySaveState();
+    });
     // Enter in the search box does the same as "Go"; while a stop is being corrected it saves it, Escape cancels
     this.input.addEventListener('keydown', (e) => {
       if (e.isComposing) return;
@@ -118,6 +129,7 @@ export class Navigation {
   /** The room ids a search can match; set once the models are loaded. */
   setRooms(rooms: readonly string[]): void {
     this.rooms = rooms;
+    this.roomSet = new Set(rooms);
   }
 
   /** Shows a rejection message (spec "Invalid destination does not start navigation"). */
@@ -179,6 +191,7 @@ export class Navigation {
       item.addEventListener('click', () => {
         this.input.value = room;
         this.suggestions.replaceChildren();
+        this.applySaveState();
         this.input.focus();
       });
       this.suggestions.append(item);
@@ -222,8 +235,14 @@ export class Navigation {
     this.renderPendingStops();
     this.input.value = this.pendingStops[i];
     this.suggestions.replaceChildren();
+    this.applySaveState();
     this.input.focus();
     this.input.select();
+  }
+
+  /** While a stop is being corrected, "Save" is greyed out unless the field holds a room of the building. */
+  private applySaveState(): void {
+    if (this.editing !== null) this.addStopButton.disabled = !isKnownRoom(this.input.value, this.roomSet);
   }
 
   /** Leaves the stop being corrected as it was. */
@@ -257,6 +276,7 @@ export class Navigation {
     const full = !editing && stopLimitReached(this.pendingStops.length, this.phone);
     this.addStopButton.disabled = full;
     this.input.disabled = full;
+    this.applySaveState();
     this.input.placeholder = full ? strings.navigation.stopLimit(PHONE_MAX_STOPS) : strings.navigation.searchPlaceholder;
     if (full) {
       this.input.value = '';
@@ -271,7 +291,11 @@ export class Navigation {
   private addStop(): void {
     const room = this.input.value.trim();
     if (this.editing !== null) {
-      if (!room) return;
+      // Enter and "Go" end up here too, so they say why nothing is saved
+      if (!isKnownRoom(room, this.roomSet)) {
+        if (room) this.showError(strings.navigation.notFound(room));
+        return;
+      }
       this.hideError();
       this.pendingStops[this.editing] = room;
       this.editing = null;

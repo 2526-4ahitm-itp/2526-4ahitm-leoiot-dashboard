@@ -5,6 +5,7 @@ Each stop added with "add stop" and not yet started SHALL be shown with its posi
 
 Correcting a stop SHALL put its room id into the search field, focus the field and mark the stop as being corrected. While a stop is being corrected:
 - "add stop" SHALL be labelled "Save" and SHALL put the field's room back at that stop's position, leaving the other stops and their order unchanged;
+- "Save" SHALL be disabled while the field does not hold a room id of the building; Enter and "Go" SHALL then save nothing, start nothing and say that the room cannot be found;
 - Enter SHALL save it like "Save", and Escape, or activating the same stop's correct control again, SHALL leave the stop unchanged and empty the field;
 - "Go" SHALL save it first and then start navigation over the added stops.
 
@@ -17,6 +18,10 @@ On larger screens the correct control SHALL be a button labelled "Edit" beside t
 #### Scenario: Correcting a stop on a phone
 - **WHEN** in the phone layout the chips `1 105`, `2 203` and `3 E26` are shown and the user taps chip `2 203`, enters `204` and taps "✓ Save"
 - **THEN** the chips are `1 105`, `2 204` and `3 E26`
+
+#### Scenario: Correcting to a room that does not exist
+- **WHEN** the user is correcting `203` and changes the field to `201`, which is not a room of the building
+- **THEN** "Save" is disabled; pressing Enter or "Go" keeps `203`, starts nothing and says that room `201` cannot be found
 
 #### Scenario: Cancelling a correction
 - **WHEN** the user is correcting `203` and presses Escape

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PHONE_MAX_STOPS, stopLimitReached } from '../src/ui/navigation';
+import { isKnownRoom, PHONE_MAX_STOPS, stopLimitReached } from '../src/ui/navigation';
 import { strings } from '../src/ui/strings';
 
 describe('stopLimitReached', () => {
@@ -10,6 +10,12 @@ describe('stopLimitReached', () => {
   it.each([5, 6])('on a phone, %i added stops: no further one', (n) => expect(stopLimitReached(n, true)).toBe(true));
 
   it.each([0, 5, 12])('outside the phone layout, %i added stops: no limit', (n) => expect(stopLimitReached(n, false)).toBe(false));
+});
+
+describe('isKnownRoom', () => {
+  const rooms = new Set(['105', '203', 'U74.1']);
+  it.each(['105', ' 203 ', 'U74.1'])('%j can be saved', (v) => expect(isKnownRoom(v, rooms)).toBe(true));
+  it.each(['', '201', 'u74.1', '10'])('%j cannot', (v) => expect(isKnownRoom(v, rooms)).toBe(false));
 });
 
 describe('navigation strings', () => {

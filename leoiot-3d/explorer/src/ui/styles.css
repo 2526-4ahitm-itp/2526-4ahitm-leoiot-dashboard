@@ -215,6 +215,13 @@ body,
   border-color: var(--accent);
 }
 
+/* No room of the building in the field: nothing to save, plain grey */
+.nav-add-stop-saving:disabled {
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--border);
+}
+
 /* Position of the stop in the tour */
 .nav-pending-stop-number {
   display: inline-flex;
