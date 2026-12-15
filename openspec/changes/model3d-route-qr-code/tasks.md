@@ -22,6 +22,6 @@
 ## 4. Check
 
 - [x] 4.1 `npm ci && npm test && npm run build` in `leoiot-3d/explorer`; `openspec validate model3d-route-qr-code --strict`
-- [ ] 4.2 Manually at 1366×768 and 1920×1080: popup opens/closes, does not overlap the legends; scan the code with a real phone for no route and for a three-stop route, and confirm the route starts on the phone
+- [x] 4.2 Manually at 1366×768 and 1920×1080: popup opens/closes, does not overlap the legends; scan the code with a real phone for no route and for a three-stop route, and confirm the route starts on the phone
 - [x] 4.3 Phone layout (`dev/phone-check.js` or DevTools): no QR button; print preview with popup open: no QR code
 - [x] 4.4 Document the `navigate=a,b,c` address in `leoiot-3d/README.md`
