@@ -32,6 +32,33 @@ For a route that crosses more than one floor, the system SHALL show only the por
 - **WHEN** the newly-revealed portion is drawing itself in
 - **THEN** it keeps the route's own straight-segment shape throughout the animation, reaching its final shape without visibly twisting or wobbling first
 
+### Requirement: Turn and stairs markers show the way along the route
+Wherever the displayed portion of a route bends by more than a small threshold within one floor, the system SHALL show a marker indicating whether to turn left or right. Wherever the displayed portion crosses from one floor to another, the system SHALL show a marker indicating whether to go up or down and naming the floor the stairs lead to. Each marker SHALL be shown as a single, fully coloured dot at its own exact point on the route, hidden behind a wall or other opaque part of the building the same way the route line itself is, rather than always drawing on top of it. Each marker's own colour SHALL match an entry in a legend naming what it means, distinguishing one marker from another by colour even when their points are close together. The legend SHALL group entries into one section per floor, so entries for a floor already shown remain visible, in their own section, as further floors are revealed. Sections SHALL appear in the order the route itself reveals them, so a later-revealed floor's section always appears below the one before it, whichever way the building's floors happen to stack — never the building's own top-to-bottom order, which would otherwise put a floor revealed later above one revealed earlier.
+
+#### Scenario: A turn along the corridor
+- **WHEN** the displayed route bends by more than a small threshold within one floor
+- **THEN** a marker at that exact point shows which way to turn, and a legend entry of the same colour names it
+
+#### Scenario: A stairway crossing
+- **WHEN** the displayed route crosses from the current floor to another
+- **THEN** a marker at that exact point shows whether to go up or down and names the floor the stairs lead to, and a legend entry of the same colour names it
+
+#### Scenario: Two markers close together are still distinguishable
+- **WHEN** two or more markers' points are close enough on screen to be hard to tell apart on their own
+- **THEN** each keeps its own distinct colour, matching its own legend entry
+
+#### Scenario: The legend keeps earlier floors in their own section
+- **WHEN** a multi-floor route has revealed more than one floor so far
+- **THEN** the legend shows one section per revealed floor, each still listing the markers for that floor
+
+#### Scenario: Legend sections follow the building, not the route
+- **WHEN** a multi-floor route starts on a lower floor and is revealed upward floor by floor
+- **THEN** the legend lists the lower floor's section above the higher floor's, matching the order they were revealed in, not sorted by which floor is physically higher
+
+#### Scenario: A marker behind a wall
+- **WHEN** a marker's point lies behind a wall or other opaque part of the building from the camera's current position, the same as a point on the route line itself would
+- **THEN** the marker is hidden the same way that point on the route line is, not visible through the wall
+
 ### Requirement: Visible controls to start and clear navigation
 The explorer SHALL provide a visible, non-hidden control to choose a destination room and start navigation to it, and a visible control to clear the active route, consistent with providing clear navigation/actions without hidden primary controls. A selected room's info panel SHALL also offer a visible control to start navigation to that room directly, as a second way into the same navigation. The explorer SHALL also offer a visible control to add the room currently entered as a further stop before starting, and a visible control to remove a stop already added, each without a hidden menu or gesture.
 
@@ -56,11 +83,19 @@ The explorer SHALL provide a visible, non-hidden control to choose a destination
 - **THEN** that stop is removed from the pending list and the rest keep their order
 
 ### Requirement: The destination is the selected room
-Starting navigation SHALL select the route's last stop (the destination), replacing any other selected room, with its info panel, and it SHALL stay selected while the route is stepped through its floors, its highlight showing once its own floor is shown. The route's other stops SHALL NOT replace the selected room as the route is stepped through them; each is instead marked on the route by its own stop marker (see "Stop markers show arrival at an intermediate stop").
+Starting navigation SHALL select (highlight) the stop the route walks towards first, replacing any other selected room. As the route is stepped through, the selected room SHALL advance to whichever stop is currently being walked towards or has just been reached, replacing the one selected before it — so a stop is no longer highlighted once the route has moved past it (see "Confirming arrival reveals the route's next leg") — until the route reaches its last stop (the destination), which then stays selected like a single-destination route's always has. Its own info panel, however, is a separate matter — see "A stop's info panel only shows once it is reached".
 
 #### Scenario: Navigating while another room is selected
-- **WHEN** room `152` is selected and the user starts navigation ending at `203`
-- **THEN** `152` is no longer selected and `203` is selected with its info panel, also while the route's ground floor and floor 1 are shown
+- **WHEN** room `152` is selected and the user starts navigation visiting `105` then ending at `203`
+- **THEN** `152` is no longer selected and `105` — the route's first stop — is highlighted, also while the route's ground floor and floor 1 are shown
+
+#### Scenario: Selection advances as the route is stepped through
+- **WHEN** a route visits `105` then ends at `203`, and the user confirms arrival at `105` and steps onward
+- **THEN** `105` is no longer highlighted; `203` becomes the selected (highlighted) room instead, once its own floor is shown
+
+#### Scenario: A single-destination route is unaffected
+- **WHEN** a route has only one stop
+- **THEN** that stop is selected and highlighted from the start and stays so throughout, exactly as before this change
 
 ### Requirement: Selecting another room ends navigation
 Selecting a room that is not one of the active route's stops SHALL clear the active route, the same as the dedicated clear control, and select that room. Selecting any of the route's stops, including the destination, SHALL keep the route and select that stop with its info panel. The room search box SHALL hold the active route's destination however navigation was started, and SHALL be emptied when the route is cleared, whether by the clear control, Reset View or selecting another room.
@@ -126,6 +161,25 @@ If any stop a user added or entered does not exist, the system SHALL NOT start o
 - **WHEN** a user has added `105` as a stop, then enters a non-existent room id as the next stop and starts navigation
 - **THEN** the system starts no part of the route and shows a message that room cannot be found
 
+### Requirement: The route's start is marked
+The start of an active route SHALL be marked with a red dot three times the size of a turn or stairs marker, at the route's first point, shown only while the route's first leg (entrance to the first stop) is the one being walked, and only on a floor that leg's own revealed portion is shown on. Once the route has moved on to a later leg, the start SHALL NOT be shown any more, on any floor — the walker no longer passes through the entrance at all from there on, even though the entrance's own floor may still be shown, stacked beneath whichever one is current (see "A multi-floor route reveals one floor at a time"). No turn or stairs marker SHALL use that red. The route legend SHALL list the start as its first entry in its floor's section, "Start (entrance)" with the red swatch, under that same condition; outside the phone layout once that floor is shown, in the phone layout always, as the whole route is listed there.
+
+#### Scenario: Starting navigation
+- **WHEN** the user starts navigation to room `203`
+- **THEN** a big red dot marks the entrance where the route begins, and the legend's ground-floor section starts with "Start (entrance)" in red
+
+#### Scenario: Turn markers keep their own colours
+- **WHEN** a route has eight or more turn and stairs markers
+- **THEN** none of them is drawn in the start's red
+
+#### Scenario: The start stops showing once the route moves past its first leg
+- **WHEN** a route visits `105` then ends at `203`, arrival at `105` is confirmed, and the route moves on towards `203`
+- **THEN** the entrance's red dot and its "Start (entrance)" legend entry no longer show, on any floor, even one the entrance's own floor is still stacked beneath
+
+#### Scenario: A single-destination route is unaffected
+- **WHEN** a route has only one stop
+- **THEN** the start keeps showing on its own floor throughout the whole walk, exactly as before this change — there is no later leg to move past it
+
 ## ADDED Requirements
 
 ### Requirement: An itinerary can include more than one stop
@@ -186,6 +240,40 @@ Undoing the most recently confirmed arrival SHALL use the same "step back" contr
 #### Scenario: No undo possible before any arrival is confirmed
 - **WHEN** a route is active, showing its very first floor, and no stop has been confirmed yet
 - **THEN** "step back" is not shown
+
+### Requirement: A stop's info panel only shows once it is reached
+A stop automatically selected by the route's own progress (see "The destination is the selected room") SHALL only show its info panel once the route has actually reached that stop's own arrival point — not while still walking towards it, and not once a further step has moved the route past it onto the next one. A room selected directly by clicking it (see "Selecting another room ends navigation"), including one of the route's own stops, SHALL still show its info panel immediately regardless of whether the route has reached it — that is an explicit choice, not the route's own automatic tracking.
+
+#### Scenario: No panel while still walking towards a stop
+- **WHEN** a route's first stop is `105`, and the route has started but has not yet reached `105`
+- **THEN** `105` is highlighted but its info panel is not shown
+
+#### Scenario: The panel appears once the stop is reached
+- **WHEN** the route reaches `105`'s own arrival point
+- **THEN** `105`'s info panel is shown
+
+#### Scenario: The panel disappears once the route moves past
+- **WHEN** the user confirms arrival at `105` and steps onward towards `203`
+- **THEN** `105`'s info panel is no longer shown, and `203`'s is not shown either until `203` itself is reached
+
+#### Scenario: Clicking a stop always shows its panel
+- **WHEN** a route visiting `105` then ending at `203` is active and the user clicks `105` directly, whether or not the route has reached it yet
+- **THEN** `105`'s info panel is shown immediately
+
+#### Scenario: A single-destination route also waits for arrival
+- **WHEN** a route has only one stop, just started
+- **THEN** that stop is highlighted from the start, but its info panel only appears once the route actually reaches it — a change from how a single-destination route's panel worked before this change, which showed it immediately
+
+### Requirement: Each leg of a multi-stop route is drawn in its own colour
+The route tube SHALL be drawn in a colour that changes at every stop, so each leg (one consecutive pair of stops, the first leg starting at the entrance) is visibly distinct from the leg before and after it, instead of the whole route reading as a single colour with no sense of progress. A single-destination route (no intermediate stops) SHALL keep the one plain colour it has always used.
+
+#### Scenario: A multi-stop route changes colour at each stop
+- **WHEN** a route visits `105` then ends at `203`
+- **THEN** the leg from the entrance to `105` is drawn in one colour and the leg from `105` to `203` is drawn in a different one
+
+#### Scenario: A single-destination route is unaffected
+- **WHEN** a route has only one stop
+- **THEN** the route is drawn in the one colour it was always drawn in before this change
 
 ### Requirement: An itinerary cannot mix the gym with the rest of the building
 The gym's waypoints have no modelled connection to the rest of the building's corridor graph (see "Routes start at the building entrance" and `src/nav/legacyData.ts`), so every stop of one itinerary SHALL be a gym room, or none of them SHALL be. If an itinerary mixes a gym room with a room on `U`, `E`, `1` or `2`, the system SHALL NOT start or display a navigation path for any part of the route, and SHALL show a message that a route cannot mix the gym with the rest of the building.

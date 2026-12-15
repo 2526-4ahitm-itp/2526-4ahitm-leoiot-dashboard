@@ -96,9 +96,15 @@ function easeOutCubic(t: number): number {
   return 1 - (1 - t) ** 3;
 }
 
-/** Whether two runs are the same points in the same order — by each point's own identity, not the (possibly freshly built) array holding them, since `onScreenRoute`/`visibleRuns` return a new array every render even when nothing actually changed. */
-function sameRun(a: readonly WorldPoint[], b: readonly WorldPoint[]): boolean {
-  return a.length === b.length && a.every((p, i) => p === b[i]);
+/** One stretch of the route to draw as its own tube, in its own colour (one per leg — see `nav/markers.ts`'s `legColour` — so a multi-stop tour's legs are visually distinct). */
+export interface RouteRun {
+  readonly points: readonly WorldPoint[];
+  readonly colour: string;
+}
+
+/** Whether two runs are the same points, in the same order and colour — by each point's own identity, not the (possibly freshly built) array holding them, since `onScreenRoute`/`visibleRuns` return a new array every render even when nothing actually changed. */
+function sameRun(a: RouteRun, b: RouteRun): boolean {
+  return a.colour === b.colour && a.points.length === b.points.length && a.points.every((p, i) => p === b.points[i]);
 }
 
 export interface Label {
@@ -162,7 +168,7 @@ export class Viewer {
   // leg that led in. Each run gets its own tube; drawing every run as one
   // combined line would draw a stray straight segment across whatever gap
   // confirming arrival left between them.
-  private routeRuns: readonly (readonly WorldPoint[])[] = [];
+  private routeRuns: readonly RouteRun[] = [];
   private growing: Growing | null = null;
   private floating: Floating | null = null;
   private currentLevel: number | null = null;
@@ -324,17 +330,25 @@ export class Viewer {
   }
 
   /**
-   * Draws a navigation route as one tube per run of `runs` — see
-   * {@link routeRuns} for why there's normally one, sometimes two. When the
-   * last run simply extends what was already drawn there, and every earlier
-   * run is exactly as it was (advancing to the next floor within the same
-   * run, or confirming the next leg's arrival), that already-drawn portion
-   * is left exactly as it was, as its own segment, and only the new tail
-   * grows in, over {@link ROUTE_GROW_DURATION_MS}; anything else (a new
-   * route, fewer points than before, or the run split differently — leaving
-   * or entering the stacking case) redraws every run instantly.
+   * Draws a navigation route as one tube per run of `runs`, each in its own
+   * colour — see {@link routeRuns} for why there's normally one run,
+   * sometimes two, and `nav/markers.ts`'s `legColour` for why a multi-stop
+   * tour's later legs get further runs here even where the stacking rule
+   * alone would have kept them joined, so each leg reads as its own colour.
+   * When the last run simply extends what was already drawn there, and every
+   * earlier run is exactly as it was (advancing to the next floor within the
+   * same leg), that already-drawn portion is left exactly as it was, as its
+   * own segment, and only the new tail grows in, over
+   * {@link ROUTE_GROW_DURATION_MS}. Confirming arrival at a stop on the same
+   * floor instead appends a wholly new, differently-coloured run right after
+   * the one it continues from — that new run grows in the same way, from its
+   * own first point (the shared stop it continues from), while every
+   * already-drawn run, including the one it continues from, is left
+   * untouched. Anything else (a new route, fewer points than before, or an
+   * earlier run split differently — leaving or entering the stacking case)
+   * redraws every run instantly.
    */
-  showRoute(runs: readonly (readonly WorldPoint[])[]): void {
+  showRoute(runs: readonly RouteRun[]): void {
     const previous = this.routeRuns;
     // Unchanged (a re-render for new readings): keep it as drawn, so a running grow or a held arriving part is not cut short
     if (runs.length === previous.length && previous.every((run, i) => sameRun(run, runs[i]))) return;
@@ -344,10 +358,14 @@ export class Viewer {
       previous.length > 0 &&
       runs.length === previous.length &&
       previous.slice(0, -1).every((run, i) => sameRun(run, runs[i])) &&
-      newLast.length > oldLast.length &&
-      oldLast.every((p, i) => p === newLast[i]);
+      oldLast.colour === newLast.colour &&
+      newLast.points.length > oldLast.points.length &&
+      oldLast.points.every((p, i) => p === newLast.points[i]);
+    const isAppendedLeg =
+      !isGrowth && previous.length > 0 && runs.length === previous.length + 1 && previous.every((run, i) => sameRun(run, runs[i]));
     this.routeRuns = runs;
-    if (isGrowth) this.startGrow(oldLast, newLast);
+    if (isGrowth) this.startGrow(oldLast.points, newLast.points, newLast.colour);
+    else if (isAppendedLeg) this.startGrow([newLast.points[0]], newLast.points, newLast.colour);
     else this.rebuildRoute(runs);
     this.holdArrivingRoute();
   }
@@ -568,12 +586,12 @@ export class Viewer {
     return new Mesh(geometry, new MeshBasicMaterial({ color: colour }));
   }
 
-  private rebuildRoute(runs: readonly (readonly WorldPoint[])[]): void {
+  private rebuildRoute(runs: readonly RouteRun[]): void {
     this.growing = null;
     this.disposeSegments();
     for (const run of runs) {
-      if (run.length < 2) continue;
-      const mesh = this.buildTube(run);
+      if (run.points.length < 2) continue;
+      const mesh = this.buildTube(run.points, run.colour);
       this.scene.add(mesh);
       this.segments.push(mesh);
     }
@@ -599,11 +617,11 @@ export class Viewer {
    * recomputes frames fresh each time, and that's numerically unstable for a
    * straight-segment path with sharp corners).
    */
-  private startGrow(oldPoints: readonly WorldPoint[], newPoints: readonly WorldPoint[]): void {
+  private startGrow(oldPoints: readonly WorldPoint[], newPoints: readonly WorldPoint[], colour: string): void {
     this.settleGrowing();
     const tailFull = [oldPoints[oldPoints.length - 1], ...newPoints.slice(oldPoints.length)];
     if (tailFull.length < 2) return;
-    const mesh = this.buildTube(tailFull);
+    const mesh = this.buildTube(tailFull, colour);
     const totalIndexCount = mesh.geometry.getIndex()?.count ?? 0;
     mesh.geometry.setDrawRange(0, 0);
     this.scene.add(mesh);

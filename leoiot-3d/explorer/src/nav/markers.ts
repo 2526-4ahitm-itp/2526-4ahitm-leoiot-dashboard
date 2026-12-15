@@ -136,3 +136,17 @@ export const START_COLOUR = '#e74c3c';
 export function markerColour(index: number): string {
   return MARKER_COLOURS[index % MARKER_COLOURS.length];
 }
+
+// The route tube's own colour, cycled per leg (one stretch per consecutive
+// pair of stops) so a multi-stop tour reads as a sequence of visibly
+// different legs instead of one continuous line with no sense of progress.
+// The first leg keeps the plain green a single-destination route has always
+// used, so that still-common case looks exactly as it did before. Avoids the
+// start's red and, so a newly-highlighted visited room (HIGHLIGHT_COLOUR,
+// `scene/materials.ts`) is never mistaken for the line leading to it, yellow.
+const ROUTE_LEG_COLOURS = ['#2ecc71', '#3498db', '#e67e22', '#9b59b6', '#1abc9c', '#e84393', '#0984e3', '#d35400'];
+
+/** The route tube's colour for `leg` (0 = building entrance → first stop), stable for a given leg. */
+export function legColour(leg: number): string {
+  return ROUTE_LEG_COLOURS[leg % ROUTE_LEG_COLOURS.length];
+}
