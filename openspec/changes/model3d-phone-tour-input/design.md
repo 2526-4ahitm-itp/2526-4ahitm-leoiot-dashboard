@@ -54,7 +54,7 @@ A `ResizeObserver` on the navigation element writes its `offsetHeight` plus 8 px
 
 ### D5 Keyboard and limit
 - The input gets `enterkeyhint="go"`, so the phone keyboard's action key reads "Go". Enter already starts navigation (`model3d/room-navigation`, "Enter starts navigation from the search box").
-- Phone limit `PHONE_MAX_STOPS = 5`, in `navigation.ts`. With 5 pending stops, "Add stop" and the input are disabled, and the input's placeholder becomes "Max. 5 stops – tap Go". Its typed text is cleared, so "Go" starts exactly the 5 stops. Removing a stop enables both again.
+- Phone limit `PHONE_MAX_STOPS = 5`, in `navigation.ts`. With 5 pending stops, "Add stop" and the input are disabled, and the input's placeholder becomes "Max. 5 stops" and a note "Tap Go to start." follows the last chip (the placeholder alone would be cut off in a 110–160 px field). Its typed text is cleared, so "Go" starts exactly the 5 stops. Removing a stop enables both again.
 - `Navigation` learns whether the phone layout applies through `watchPhone` (`src/ui/phone.ts`). Rotating to a larger layout lifts the limit; rotating back with more than 5 pending stops keeps them, but adding is disabled until they are 5 or fewer.
 - Larger screens have no limit, as now. The address keeps its own cap of 10 (`MAX_STOPS`).
 

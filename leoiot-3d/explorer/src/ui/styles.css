@@ -182,6 +182,41 @@ body,
   font-size: 12px;
 }
 
+.nav-pending-stop-room {
+  flex: 1 1 auto;
+}
+
+/* Position of the stop in the tour */
+.nav-pending-stop-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0a2e18;
+  background: var(--accent);
+  border-radius: 10px;
+}
+
+/* Buttons with a shorter text in the phone layout: the long one elsewhere */
+.label-short {
+  display: none;
+}
+
+.nav-input:disabled {
+  opacity: 0.6;
+}
+
+.nav-stop-limit {
+  align-self: center;
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .nav-input {
   width: 100%;
   font: inherit;
@@ -670,8 +705,17 @@ body,
    --bar-height: height of the button bar, from controls.ts. */
 @media (max-width: 600px), (max-height: 500px) {
   :root {
-    /* Top of what sits below the search box: 8 px + the box (44 + 2 × 6 + 2 px) + 8 px */
-    --below-search: 74px;
+    /* Top of what sits below the search box: measured by navigation.ts, as the box grows with its chips;
+       before the first measurement 8 px + the box (44 + 2 × 6 + 2 px) + 8 px */
+    --below-search: var(--below-search-measured, 74px);
+  }
+
+  .label-long {
+    display: none;
+  }
+
+  .label-short {
+    display: inline;
   }
 
   /* Tap targets at least 44 × 44 px */
@@ -740,10 +784,13 @@ body,
     display: none;
   }
 
+  /* First line: field, "+ Stop", "Go", "Clear"; the added stops as chips on the lines below */
   .nav-panel,
   .nav-panel[hidden] {
     position: relative;
     display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
     gap: 6px;
     width: auto;
     margin-top: 0;
@@ -751,14 +798,45 @@ body,
   }
 
   .nav-input {
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: 44px;
+    flex: 1 1 0;
+    min-width: 110px;
+    height: 44px;
   }
 
   .nav-actions {
+    flex: 0 0 auto;
     gap: 6px;
     margin-top: 0;
+  }
+
+  .nav-pending-stops {
+    order: 2;
+    flex: 0 0 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin: 0;
+  }
+
+  .nav-pending-stops:empty {
+    display: none;
+  }
+
+  .nav-pending-stop {
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 0 0 10px;
+    border-radius: 22px;
+    font-size: 15px;
+  }
+
+  .nav-pending-stop-remove {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 20px;
+    line-height: 1;
+    background: none;
+    border: 0;
   }
 
   /* Suggestions and errors lie over what is below while shown, so the box keeps its height */

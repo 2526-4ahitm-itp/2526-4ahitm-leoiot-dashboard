@@ -51,7 +51,12 @@ export const strings = {
     searchPlaceholder: 'Search room (e.g. 105)…',
     go: 'Go',
     addStop: 'Add stop',
+    // "Add stop" in the phone layout (spec model3d/phone-layout)
+    addStopShort: '+ Stop',
     removeStop: 'Remove',
+    removeStopNamed: (room: string) => `Remove ${room}`,
+    stopLimit: (max: number) => `Max. ${max} stops`,
+    stopLimitHint: 'Tap Go to start.',
     clear: 'Clear',
     nextStep: 'Next step ↑',
     previousStep: 'Previous step ↓',

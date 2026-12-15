@@ -1,11 +1,30 @@
 // Room search and the start/clear navigation controls, including building an
 // ordered list of stops before starting (spec model3d/room-navigation,
 // "Visible controls to start and clear navigation", "An itinerary can
-// include more than one stop").
+// include more than one stop"). In the phone layout the added stops are
+// numbered chips below the field, and a tour has at most PHONE_MAX_STOPS
+// stops (spec model3d/phone-layout, "The search box is always shown on a phone").
 
 import { filterRooms } from '../core/roomSearch';
 import { el } from './dom';
+import { watchPhone } from './phone';
 import { strings } from './strings';
+
+/** The most stops a tour planned in the phone layout can have: more chips do not fit a phone screen. */
+export const PHONE_MAX_STOPS = 5;
+
+/** Whether no further stop can be added: only in the phone layout, once it has {@link PHONE_MAX_STOPS}. */
+export function stopLimitReached(pendingStops: number, phone: boolean): boolean {
+  return phone && pendingStops >= PHONE_MAX_STOPS;
+}
+
+/** A button whose visible text is `long` on larger screens and `short` in the phone layout (styles.css), named `long` for screen readers. */
+function shortLabelButton(className: string, long: string, short: string, name = long): HTMLButtonElement {
+  const button = el('button', className);
+  button.append(el('span', 'label-long', long), el('span', 'label-short', short));
+  button.setAttribute('aria-label', name);
+  return button;
+}
 
 export class Navigation {
   readonly element = el('div', 'nav');
@@ -14,7 +33,7 @@ export class Navigation {
   private readonly input = el('input', 'nav-input') as HTMLInputElement;
   private readonly suggestions = el('ul', 'nav-suggestions');
   private readonly pendingStopsList = el('ol', 'nav-pending-stops');
-  private readonly addStopButton = el('button', 'button', strings.navigation.addStop);
+  private readonly addStopButton = shortLabelButton('button nav-add-stop', strings.navigation.addStop, strings.navigation.addStopShort);
   private readonly goButton = el('button', 'button', strings.navigation.go);
   private readonly clearButton = el('button', 'button', strings.navigation.clear);
   // Their own fixed, bottom-centre controls, not tucked into the collapsible search
@@ -29,6 +48,7 @@ export class Navigation {
   private rooms: readonly string[] = [];
   // Stops already committed with "add stop", waiting for "go"; the box's own current room, if any, is the implicit final stop.
   private pendingStops: string[] = [];
+  private phone: boolean;
 
   onNavigate: (stops: string[]) => void = () => undefined;
   onClear: () => void = () => undefined;
@@ -39,6 +59,8 @@ export class Navigation {
     this.input.type = 'text';
     this.input.placeholder = strings.navigation.searchPlaceholder;
     this.input.autocomplete = 'off';
+    // The phone keyboard's action key reads "Go"; it sends Enter, which starts navigation
+    this.input.enterKeyHint = 'go';
     this.error.hidden = true;
     this.panel.hidden = true;
     this.nextStepButton.hidden = true;
@@ -68,6 +90,15 @@ export class Navigation {
     this.panel.append(this.pendingStopsList, this.input, this.suggestions, actions, this.error);
     this.floorSteps.append(this.previousStepButton, this.nextStepButton);
     this.element.append(this.toggle, this.panel, this.floorSteps);
+
+    this.phone = watchPhone((phone) => {
+      this.phone = phone;
+      this.renderPendingStops();
+    });
+    // In the phone layout the info panel and the route list sit below the search box, which grows with its chips
+    new ResizeObserver(() =>
+      document.documentElement.style.setProperty('--below-search-measured', `${Math.ceil(this.panel.getBoundingClientRect().bottom) + 8}px`),
+    ).observe(this.panel);
   }
 
   /** The room ids a search can match; set once the models are loaded. */
@@ -143,21 +174,36 @@ export class Navigation {
     this.pendingStopsList.replaceChildren(
       ...this.pendingStops.map((room, i) => {
         const item = el('li', 'nav-pending-stop');
-        const remove = el('button', 'button nav-pending-stop-remove', strings.navigation.removeStop);
+        const remove = shortLabelButton('button nav-pending-stop-remove', strings.navigation.removeStop, '×', strings.navigation.removeStopNamed(room));
         remove.addEventListener('click', () => {
           this.pendingStops.splice(i, 1);
           this.renderPendingStops();
         });
-        item.append(el('span', undefined, room), remove);
+        item.append(el('span', 'nav-pending-stop-number', String(i + 1)), el('span', 'nav-pending-stop-room', room), remove);
         return item;
       }),
     );
+    // After the last chip once the tour is full: what to do now
+    if (stopLimitReached(this.pendingStops.length, this.phone)) this.pendingStopsList.append(el('li', 'nav-stop-limit', strings.navigation.stopLimitHint));
+    this.applyStopLimit();
+  }
+
+  /** In the phone layout, with the most stops a tour can have, no further room can be entered or added; "Go" starts the tour. */
+  private applyStopLimit(): void {
+    const full = stopLimitReached(this.pendingStops.length, this.phone);
+    this.addStopButton.disabled = full;
+    this.input.disabled = full;
+    this.input.placeholder = full ? strings.navigation.stopLimit(PHONE_MAX_STOPS) : strings.navigation.searchPlaceholder;
+    if (full) {
+      this.input.value = '';
+      this.suggestions.replaceChildren();
+    }
   }
 
   /** Adds the box's current room as a further stop — not the itinerary's last one, which "go" supplies from the box directly. */
   private addStop(): void {
     const room = this.input.value.trim();
-    if (!room) return;
+    if (!room || stopLimitReached(this.pendingStops.length, this.phone)) return;
     this.hideError();
     this.pendingStops.push(room);
     this.input.value = '';

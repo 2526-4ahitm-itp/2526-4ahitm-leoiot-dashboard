@@ -13,7 +13,7 @@ The stops added so far SHALL be shown below the first row, as chips in the order
 - Every chip's remove control SHALL be at least 44 × 44 CSS pixels to tap.
 - With no stops added, no chip row SHALL be shown.
 
-The phone keyboard's action key SHALL be labelled as "Go" and start navigation like Enter. A tour planned on a phone SHALL have at most 5 stops: with 5 stops added, the add-stop control and the search field SHALL be disabled, the field SHALL say that 5 stops is the maximum and that "Go" starts the tour, and "Go" SHALL start navigation over the 5 added stops. Removing a stop SHALL enable both again. The limit SHALL NOT apply outside the phone layout.
+The phone keyboard's action key SHALL be labelled as "Go" and start navigation like Enter. A tour planned on a phone SHALL have at most 5 stops: with 5 stops added, the add-stop control and the search field SHALL be disabled, the field SHALL say that 5 stops is the maximum, a note after the last chip SHALL say that "Go" starts the tour, and "Go" SHALL start navigation over the 5 added stops. Removing a stop SHALL enable both again. The limit SHALL NOT apply outside the phone layout.
 
 The info panel of a selected room, and the route list, SHALL be placed below the search box's actual height, so that neither overlaps it however many chip lines it has. Suggestions and error messages of the search MAY lie over the controls below the box while they are shown.
 
@@ -39,7 +39,7 @@ The info panel of a selected room, and the route list, SHALL be placed below the
 
 #### Scenario: Stop limit
 - **WHEN** in the phone layout the user has added 5 stops
-- **THEN** "+ Stop" and the search field are disabled, the field says that 5 stops is the maximum, and "Go" starts the tour over the 5 stops
+- **THEN** "+ Stop" and the search field are disabled, the field says that 5 stops is the maximum, a note after the last chip says to tap "Go", and "Go" starts the tour over the 5 stops
 
 #### Scenario: Removing a stop at the limit
 - **WHEN** 5 stops are added and the user removes one
