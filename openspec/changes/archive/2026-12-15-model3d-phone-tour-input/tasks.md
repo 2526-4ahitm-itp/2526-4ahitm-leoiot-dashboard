@@ -24,4 +24,4 @@
   - field width ≥ 110 px;
   - no overlap of the box with the panel or route list (`dev/phone-check.js`);
   - tap targets ≥ 44 px.
-- [ ] 3.4 On a real phone: plan a tour of three rooms, remove one, start it with the keyboard's "Go"
+- [x] 3.4 On a real phone: plan a tour of three rooms, remove one, start it with the keyboard's "Go"
