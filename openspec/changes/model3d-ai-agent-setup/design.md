@@ -1,66 +1,45 @@
 ## Context
 
-The MCP server (`leoiot-3d/mcp`, spec `model3d/ai-connector`) runs Streamable HTTP in stateless mode with JSON responses (`enableJsonResponse: true`, a new server per request). A single request without `initialize` works:
+The MCP server (`leoiot-3d/mcp`, spec `model3d/ai-connector`) is reachable at `https://vm23.htl-leonding.ac.at/3d/mcp` without a login. The docs page `ai-assistants.md` explained how to add it to Claude, ChatGPT and Gemini in four short text steps each. Issue #242 asked for a setup that needs no manual work.
 
-```bash
-curl -s -X POST https://vm23.htl-leonding.ac.at/3d/mcp \
-  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"room_climate","arguments":{"room":"105"}}}'
-```
-
-That was checked against production on 2026-12-15 and returned room 105's values with the explorer link. The docs page `ai-assistants.md` explains how to add the server by hand to Claude, ChatGPT and Gemini. LeoCloud's model (`cloud.htl-leonding.ac.at/llms.txt` plus "Read … and follow it.") is the example the issue names.
+On 15 December 2026 the setup was checked in all three apps:
+- **Claude:** the server can be added in the phone app as well.
+- **ChatGPT:** the server can only be added on chatgpt.com in a browser, not in the phone app.
+- **Gemini:** the server can only be added in a desktop browser, with developer mode. On a phone, the browser's "Desktop site" option works around this, with a layout made for large screens. Gemini only uses the server when it is named in the question.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Browser AIs: a one-time setup a parent can follow without help, with copy-paste, direct links, screenshots and a test question.
-- AI agents: one sentence to paste, after which an agent with shell access can answer room questions immediately.
-- Exact, copyable install steps for the common coding agents.
+- A one-time setup a parent can follow without help: copy-paste, a screenshot per step, a test question.
+- Readers on a phone know before they start where each app can be set up.
 
 **Non-Goals:**
-- Plain-text GET pages with live values for browser AIs to read without the connector. Their fetchers may cache pages and decide by themselves whether to follow links, so a stale value could be presented as current. The connector always answers live. This can be proposed separately if parents do not connect it.
-- Serving `llms.txt` at the host root (`/llms.txt`): that needs a location in the shared platform proxy (`leoiot-platform/proxy/nginx.conf`) and would be a `platform-…` change. `/3d/llms.txt` is enough for the prompt, which names the full address.
-- Changing the MCP tools, limits or hosting.
+- A link or prompt that installs the server by itself in browser or phone apps. None of the apps allows that; adding a connector always takes the person's clicks.
+- Plain-text GET pages with live values for browser AIs to read without the connector. Their fetchers may cache pages and decide by themselves whether to follow links, so a stale value could be presented as current. This can be proposed separately if parents do not connect it.
+- `llms.txt` and a one-sentence prompt for AI agents with a shell (the LeoCloud model). Useful only for coding agents, not the phone and browser apps parents use; moved to issue #249.
 
 ## Decisions
 
-### D1 `llms.txt` is a static file of the explorer
-`leoiot-3d/explorer/public/llms.txt`. Vite copies `public/` into `dist/`, the explorer image serves `dist/` under `/3d/`, and nginx's default MIME types answer `.txt` as `text/plain`. Same image, same deploy as the page that answers the links, no new route in either nginx. Alternative: the MCP server serves it at `/3d/mcp/llms.txt`. That keeps it next to the tool definitions but gives an unusual address and makes the rate-limited server serve documentation.
+### D1 Page order: what to copy, where it works, the steps, the check
+Most readers are parents, many on a phone, so the page starts with what they need:
+1. The address and name, each in its own code block, which Starlight gives a copy button.
+2. A short table of where each app can be set up.
+3. The three app guides, each with a screenshot per step.
+4. The test question and an example of a working answer.
 
-### D2 Drift is caught by a test, not by generating the file
-A test in `leoiot-3d/mcp/tests` reads `../explorer/public/llms.txt` (same sub-project) and checks two things: that every tool name the server registers appears in the file, and that no other `snake_case` tool-like name in the tools section does; and that the address is `https://vm23.htl-leonding.ac.at/3d/mcp`. A hand-written file reads better for agents than a generated one, and the test fails as soon as a tool is added or renamed. A change to the file alone triggers the mcp check as well, because CI checks the Node components the change touches, and the mcp image is built from the sub-project (`build-context: ..`). This is verified with `.github/ci/affected.sh` during implementation.
+The German page mirrors it and uses the same images.
 
-### D3 Two paths in the guide: "use now" before "install"
-The guide first shows the plain POST request (works in any agent with a shell, no restart, nothing installed), then the permanent install per agent. Many agents only load new MCP servers in a new session, so "use now" is what makes the pasted prompt answer in the same conversation. The install commands per tool (name `leoiot-3d`, URL `https://vm23.htl-leonding.ac.at/3d/mcp`, transport HTTP):
+### D2 Screenshots
+PNG files under `src/assets/ai-assistants/`, embedded with Markdown image syntax so that Astro optimises them.
+- One image per step that involves a menu or form.
+- Wide menu shots are cropped to the button and its menu instead of scaled, so that their text stays readable at the content width (about 720 px). Tall ones are capped at about 480 px high. Metadata is stripped.
+- They show no name, email address or avatar.
+- English UI. The German page reuses them, since the menus have the same structure and position. Each image has an alt text saying what it shows.
 
-| Agent | Form |
-|---|---|
-| Claude Code | `claude mcp add --transport http leoiot-3d <url>` |
-| Gemini CLI | `gemini mcp add --transport http leoiot-3d <url>` |
-| Codex CLI | its `mcp add` command or a `[mcp_servers.leoiot-3d]` entry with `url` in `~/.codex/config.toml` |
-| Cursor | `mcpServers.leoiot-3d.url` in `.cursor/mcp.json` |
-| VS Code | `servers.leoiot-3d` with `"type": "http"` in `.vscode/mcp.json` |
-
-Each form is checked against the tool's current documentation, and where possible by running it, when the file is written (task 1.2), because these CLIs change often. The guide says when it was last checked, like the docs page does.
-
-### D4 The guide addresses the agent, guards what it does
-Written in the second person to the agent, like LeoCloud's. It tells the agent to ask its user before changing configuration files ("install permanently" only when asked), to use only read-only tools (they are all read-only anyway), and to show the explorer links. It contains no instruction to download or run anything other than the one `curl` request and the agent's own `mcp add` command.
-
-### D5 Docs page: browser apps first, the agent prompt after them
-Most readers are parents in a browser, so the page starts with what they need:
-- the address and name, each in its own code block, which Starlight gives a copy button;
-- the three app guides, each with a direct link to its settings page where the app has a stable address for it, and a screenshot per step;
-- the test question and an example of a working answer.
-
-"Set up with one prompt" for AI agents follows. The German page mirrors it and uses the same images.
-
-### D6 Screenshots
-PNG files under `src/assets/ai-assistants/`, embedded with Markdown image syntax so that Astro optimises them. One image per step that involves a menu or form, cropped to the relevant part, at most about 1200 px wide. They are taken from a test account or with any name, email address and avatar blurred, and the browser UI is cut off. Light theme, English UI; the German page reuses them, since the menus have the same structure and position. Each image has an alt text that says what to click.
+### D3 Direct links to settings pages are left out
+Claude and ChatGPT both have **Plugins** directly in the sidebar, so "click Plugins" plus a screenshot is as quick as a link, and it does not break when a vendor changes its settings addresses.
 
 ## Risks / Trade-offs
 
-- [The agent CLIs change their commands] → date of the last check in the guide, and a task to recheck it in the "Good to know" routine of the docs page.
-- [Screenshots go out of date when vendors change their menus] → the page says when they were taken; the text steps stay correct without them, and searching the settings for "connector" or "MCP" stays as a hint.
-- [Prompt injection: an agent follows whatever the file says] → the file is ours, served from our host, and asks only for read-only calls and the agent's own install command. Changing it goes through review like any code.
-- [Browser apps can read the guide but cannot call the server] → the guide sends them to the docs page, where the person sets up the connector once.
-- [The shared limit of 600 requests a minute] → named in the guide; agents are told to make one call per question.
+- [Vendors change their menus] → the page says when the steps and screenshots were taken. The text steps name the menu items, and "search the settings for connector or MCP" stays as a hint.
+- [An assistant answers without asking the server] → the check section names the four parts of a real answer and says to name the server in the question.
