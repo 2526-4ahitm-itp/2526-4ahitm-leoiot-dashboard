@@ -63,6 +63,9 @@ export class App {
   // The route list: collapsed on every new route, so the route is seen first; toggled by its arrows
   private routeSheetOpen = false;
 
+  /** Called whenever a route starts (its stops, in order) or ends (null): the address and the QR code follow it (specs model3d/room-navigation, model3d/route-qr-code). */
+  onRouteChange: (stops: readonly string[] | null) => void = () => undefined;
+
   /** The route's last stop — what every single-destination-era requirement means by "the destination" — or null without an active route. */
   private get destination(): string | null {
     return this.stops.length > 0 ? this.stops[this.stops.length - 1] : null;
@@ -187,15 +190,18 @@ export class App {
   }
 
   /**
-   * Starts navigation to the room the address names, as "Go" would (spec model3d/room-navigation).
-   * A room without a route leaves the start view; the search opens with it and says so.
+   * Starts navigation over the stops the address names, as adding them and "Go" would (spec
+   * model3d/room-navigation). An itinerary without a route leaves the start view; the search opens
+   * and says why, with the room that cannot be found in it.
    */
-  navigateFromAddress(room: string): void {
-    if (!routeTo([room]).ok) {
-      this.navigation.reportNotFound(room);
+  navigateFromAddress(stops: readonly string[]): void {
+    const result = routeTo(stops);
+    if (!result.ok) {
+      if (result.reason === 'unknown-room') this.navigation.reportNotFound(result.room);
+      else this.navigation.reportProblem(strings.navigation.mixedGym);
       return;
     }
-    this.navigate([room]);
+    this.navigate(stops);
   }
 
   deselect(): void {
@@ -223,6 +229,7 @@ export class App {
     // The search box names the destination however navigation started (search or "Navigate here")
     this.navigation.setQuery(this.destination!);
     this.setView(this.routeFloorSequence[0]);
+    this.onRouteChange(this.stops);
   }
 
   /** The Clear control: ends the route and deselects its destination (spec model3d/room-navigation). */
@@ -233,11 +240,13 @@ export class App {
   }
 
   private dropRoute(): void {
-    if (this.destination !== null) this.navigation.setQuery('');
+    const hadRoute = this.destination !== null;
+    if (hadRoute) this.navigation.setQuery('');
     this.activeRoute = null;
     this.routeFloorSequence = [];
     this.stops = [];
     this.revealedSegments = 0;
+    if (hadRoute) this.onRouteChange(null);
   }
 
   /**

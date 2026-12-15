@@ -55,7 +55,9 @@ cd explorer
 node scripts/generate-room-positions.mjs
 ```
 
-`/3d/?navigate=<room id>` starts navigation to that room once the models have loaded, as "Go" would; it wins over `?room=`, and an unknown room opens the search with "Room not found." (`addressAction` in `src/core/roomAddress.ts`). The MCP server's route answers link there.
+`/3d/?navigate=<stops>` starts navigation once the models have loaded, as adding the stops and "Go" would: one room id (`?navigate=203`) or several separated by commas, at most 10 (`?navigate=105,203,E26`). It wins over `?room=`; an unknown room or a mix of gym and building opens the search with the same message as typing it (`addressAction` in `src/core/roomAddress.ts`). The MCP server's route answers link there. While a route is active the address names its stops (written with `history.replaceState`, no new history entry), so reloading or copying it reproduces the route.
+
+On larger screens "◂ QR" at the bottom right opens a QR code of that address, or of `/3d/` without a route, to open it on a phone (`src/ui/qrCode.ts`, `src/ui/routeLink.ts`; encoded with `uqr`). It is hidden in the phone layout and on paper.
 
 Known gap, inherited from legacy: `T12` in the gym never reaches its own door — it's the one gym room legacy's own logic never names in any of its per-intersection rules, so the walk runs out of places to go. `tests/nav-graph.test.ts` and `tests/route.test.ts` cover the data and the pathfinder.
 

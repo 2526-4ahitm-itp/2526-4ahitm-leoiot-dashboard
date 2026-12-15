@@ -8,6 +8,9 @@
   --muted: #b5b9bf;
   --accent: #8fd694;
   --warn: #ffb300;
+  /* Space kept free above and below the right-hand column for the QR code at the bottom right:
+     its collapsed button (36 px) or its open popup (at most 284 px), plus 16 px margin and 16 px gap */
+  --qr-space: 68px;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
 }
@@ -403,8 +406,75 @@ body,
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
-  max-height: calc(100vh - 32px);
+  /* Centred, so keeping this much free at both ends keeps it clear of the QR code below */
+  max-height: calc(100vh - 2 * var(--qr-space));
   overflow-y: auto;
+}
+
+/* QR code (spec model3d/route-qr-code): collapsed to "◂ QR" at the bottom right,
+   slides in from the right edge when opened, like the route list of the phone layout */
+#app:has(.qr-open) {
+  --qr-space: 316px;
+}
+
+.qr {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+}
+
+.qr-expand {
+  height: 36px;
+  background: var(--surface);
+}
+
+.qr-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 208px;
+  max-height: 284px;
+  padding: 12px 12px 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  animation: route-legend-slide-in 250ms ease-out;
+}
+
+.qr-body[hidden],
+.qr-expand[hidden] {
+  display: none;
+}
+
+/* Always dark on white, whatever the theme: phone scanners handle inverted codes poorly */
+.qr-code {
+  width: 184px;
+  height: 184px;
+  background: #fff;
+  border-radius: 4px;
+}
+
+.qr-code svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.qr-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--muted);
+}
+
+.qr-collapse {
+  width: 100%;
+  font-size: 18px;
+  line-height: 1;
+  background: none;
+  border: 0;
 }
 
 .route-legend,
@@ -757,6 +827,11 @@ body,
     display: contents;
   }
 
+  /* No QR code on a phone (spec model3d/route-qr-code): the phone already is where it leads */
+  .qr {
+    display: none;
+  }
+
   /* Route list on the right, directly above the floor steps (floor steps: bar + 16 px, 44 px high, + 8 px),
      slid in from the right edge when opened; a route on a phone does not show the info panel */
   .route-legend {
@@ -843,6 +918,11 @@ body,
     display: none;
   }
 
+  /* Never on paper (spec model3d/route-qr-code), also when the page itself is printed without a route */
+  .qr {
+    display: none;
+  }
+
   .route-print:not([hidden]) {
     display: block;
     font-size: 12pt;
@@ -918,7 +998,8 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .route-legend {
+  .route-legend,
+  .qr-body {
     animation: none;
   }
 }
