@@ -67,19 +67,29 @@ describe('stairMarkers', () => {
 });
 
 describe('stopMarkers', () => {
-  it('marks every stop but the last, naming the room each one reached, as an arrival when reached after a leading point', () => {
-    const points = [
-      p(-5, 0),
-      { ...p(0, 0), stopIndex: 0 },
-      p(5, 0),
-      { ...p(10, 0), stopIndex: 1 },
-      p(15, 0),
-      { ...p(20, 0), stopIndex: 2 },
-    ];
+  const points = [
+    p(-5, 0),
+    { ...p(0, 0), stopIndex: 0 },
+    p(5, 0),
+    { ...p(10, 0), stopIndex: 1 },
+    p(15, 0),
+    { ...p(20, 0), stopIndex: 2 },
+  ];
+
+  it('marks every intermediate stop, naming the room each one reached, as an arrival when reached after a leading point — the last stop excluded by default', () => {
     const markers = stopMarkers(points, ['105', '203', '301']);
     expect(markers).toEqual([
       { kind: 'stop', room: '105', point: points[1], pointIndex: 1, arriving: true },
       { kind: 'stop', room: '203', point: points[3], pointIndex: 3, arriving: true },
+    ]);
+  });
+
+  it('includes the last stop too when includeLast is set, the same way as any other arrival', () => {
+    const markers = stopMarkers(points, ['105', '203', '301'], true);
+    expect(markers).toEqual([
+      { kind: 'stop', room: '105', point: points[1], pointIndex: 1, arriving: true },
+      { kind: 'stop', room: '203', point: points[3], pointIndex: 3, arriving: true },
+      { kind: 'stop', room: '301', point: points[5], pointIndex: 5, arriving: true },
     ]);
   });
 
@@ -88,7 +98,7 @@ describe('stopMarkers', () => {
     expect(stopMarkers(points, ['105', '203'])).toEqual([{ kind: 'stop', room: '105', point: points[0], pointIndex: 0, arriving: false }]);
   });
 
-  it('a single-stop route has no stop markers', () => {
+  it('a single-stop route has no stop markers by default — App never passes includeLast for one, leaving its destination marker-free as before', () => {
     const points = [{ ...p(0, 0), stopIndex: 0 }, p(5, 0)];
     expect(stopMarkers(points, ['105'])).toEqual([]);
   });

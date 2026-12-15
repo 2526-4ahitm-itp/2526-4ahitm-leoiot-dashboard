@@ -1,10 +1,12 @@
 // Visual cues along a route: a left/right marker where the corridor bends
 // enough to matter, an up/down marker where the route crosses to another
-// floor via the stairs, and an arrival marker at every stop before the
-// route's last one (spec model3d/room-navigation). Each marker is shown as a
-// small, fully coloured dot on the route itself, with the same-coloured
-// explanation in a side legend — `pointIndex` orders them along the route so
-// the legend lists them, and colours them, in the order you'd walk past them.
+// floor via the stairs, and an arrival marker at every intermediate stop —
+// plus, on screen (not in print, which words the destination's own arrival
+// separately), the route's last stop too (spec model3d/room-navigation).
+// Each marker is shown as a small, fully coloured dot on the route itself,
+// with the same-coloured explanation in a side legend — `pointIndex` orders
+// them along the route so the legend lists them, and colours them, in the
+// order you'd walk past them.
 
 import { FLOOR_ORDER, type FloorId } from '../core/rooms';
 import type { RoutePoint } from './route';
@@ -110,19 +112,30 @@ export function stairMarkers(points: readonly RoutePoint[]): StairMarker[] {
   return out;
 }
 
-/** An arrival marker at the point each of `stops` but the last (the destination) was reached — `points`' own `stopIndex` tags, set by {@link routeTo}. */
-export function stopMarkers(points: readonly RoutePoint[], stops: readonly string[]): StopMarker[] {
+/**
+ * An arrival marker at the point each of `stops` was reached — `points`' own
+ * `stopIndex` tags, set by {@link routeTo}. Excludes the last stop (the
+ * destination) unless `includeLast`: the destination is otherwise marked by
+ * selection (its own highlight and info panel), not a dot here — the print
+ * sheet relies on that exclusion to show its own, separately-worded arrival
+ * line exactly once, never passing `includeLast`; the on-screen legend/3D
+ * markers do, so a multi-stop tour's last room gets the same "arrived"
+ * marker every earlier stop already does, for a consistent reveal.
+ */
+export function stopMarkers(points: readonly RoutePoint[], stops: readonly string[], includeLast = false): StopMarker[] {
   const out: StopMarker[] = [];
+  const lastIndex = stops.length - 1;
   points.forEach((point, pointIndex) => {
-    if (point.stopIndex === undefined || point.stopIndex >= stops.length - 1) return;
+    if (point.stopIndex === undefined) return;
+    if (point.stopIndex === lastIndex && !includeLast) return;
     out.push({ kind: 'stop', room: stops[point.stopIndex], point, pointIndex, arriving: pointIndex !== 0 });
   });
   return out;
 }
 
 /** All markers of a route, in the order you'd walk past them. */
-export function routeMarkers(points: readonly RoutePoint[], stops: readonly string[]): RouteMarker[] {
-  return [...turnMarkers(points), ...stairMarkers(points), ...stopMarkers(points, stops)].sort((a, b) => a.pointIndex - b.pointIndex);
+export function routeMarkers(points: readonly RoutePoint[], stops: readonly string[], includeLastStop = false): RouteMarker[] {
+  return [...turnMarkers(points), ...stairMarkers(points), ...stopMarkers(points, stops, includeLastStop)].sort((a, b) => a.pointIndex - b.pointIndex);
 }
 
 // A categorical palette distinct from the route's own colour (`#2ecc71` in

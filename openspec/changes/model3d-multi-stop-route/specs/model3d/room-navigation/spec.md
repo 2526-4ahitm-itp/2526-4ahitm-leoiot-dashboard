@@ -33,7 +33,7 @@ For a route that crosses more than one floor, the system SHALL show only the por
 - **THEN** it keeps the route's own straight-segment shape throughout the animation, reaching its final shape without visibly twisting or wobbling first
 
 ### Requirement: Turn and stairs markers show the way along the route
-Wherever the displayed portion of a route bends by more than a small threshold within one floor, the system SHALL show a marker indicating whether to turn left or right. Wherever the displayed portion crosses from one floor to another, the system SHALL show a marker indicating whether to go up or down and naming the floor the stairs lead to. Each marker SHALL be shown as a single, fully coloured dot at its own exact point on the route, hidden behind a wall or other opaque part of the building the same way the route line itself is, rather than always drawing on top of it. Each marker's own colour SHALL match an entry in a legend naming what it means, distinguishing one marker from another by colour even when their points are close together. The legend SHALL group entries into one section per floor, so entries for a floor already shown remain visible, in their own section, as further floors are revealed. Sections SHALL appear in the order the route itself reveals them, so a later-revealed floor's section always appears below the one before it, whichever way the building's floors happen to stack — never the building's own top-to-bottom order, which would otherwise put a floor revealed later above one revealed earlier.
+Wherever the displayed portion of a route bends by more than a small threshold within one floor, the system SHALL show a marker indicating whether to turn left or right. Wherever the displayed portion crosses from one floor to another, the system SHALL show a marker indicating whether to go up or down and naming the floor the stairs lead to. Each marker SHALL be shown as a single, fully coloured dot at its own exact point on the route, hidden behind a wall or other opaque part of the building the same way the route line itself is, rather than always drawing on top of it. Each marker's own colour SHALL match an entry in a legend naming what it means, distinguishing one marker from another by colour even when their points are close together. The legend SHALL group entries into one section per floor, so entries for a floor the leg currently being walked has already shown remain visible, in their own section, as further floors of that same leg are revealed. Once the route moves on to a later leg, an earlier leg's own entries — a stop's own "depart from" entry among them — SHALL NOT remain shown, even on a floor the stacking rule otherwise keeps stacked beneath whichever is now current: only the floors the leg currently being walked itself still crosses accumulate sections this way, never an earlier, already-confirmed leg's. Sections SHALL appear in the order the route itself reveals them, so a later-revealed floor's section always appears below the one before it, whichever way the building's floors happen to stack — never the building's own top-to-bottom order, which would otherwise put a floor revealed later above one revealed earlier.
 
 #### Scenario: A turn along the corridor
 - **WHEN** the displayed route bends by more than a small threshold within one floor
@@ -48,8 +48,12 @@ Wherever the displayed portion of a route bends by more than a small threshold w
 - **THEN** each keeps its own distinct colour, matching its own legend entry
 
 #### Scenario: The legend keeps earlier floors in their own section
-- **WHEN** a multi-floor route has revealed more than one floor so far
-- **THEN** the legend shows one section per revealed floor, each still listing the markers for that floor
+- **WHEN** one leg's own path has revealed more than one floor so far
+- **THEN** the legend shows one section per revealed floor of that leg, each still listing the markers for that floor
+
+#### Scenario: An earlier leg's own section is dropped once the route moves on
+- **WHEN** a route visits `103` (floor 1) then `204` (floor 2) then `U04` (the basement), and the user confirms arrival at `204` and steps onward towards `U04`
+- **THEN** floor 1's "Depart from `103`" entry no longer shows, even though floor 1 is still stacked beneath floor 2 (still shown) for the route line itself
 
 #### Scenario: Legend sections follow the building, not the route
 - **WHEN** a multi-floor route starts on a lower floor and is revealed upward floor by floor
@@ -96,6 +100,10 @@ Starting navigation SHALL select (highlight) the stop the route walks towards fi
 #### Scenario: A single-destination route is unaffected
 - **WHEN** a route has only one stop
 - **THEN** that stop is selected and highlighted from the start and stays so throughout, exactly as before this change
+
+#### Scenario: The highlight survives an intermediate floor crossed before reaching the stop
+- **WHEN** a leg towards a stop crosses a floor that stop's own room isn't on (e.g. climbing through the ground floor on the way to a first stop on floor 1)
+- **THEN** that stop stays the selected (highlighted) room while that intermediate floor is shown, not cleared just because its own room isn't there yet
 
 ### Requirement: Selecting another room ends navigation
 Selecting a room that is not one of the active route's stops SHALL clear the active route, the same as the dedicated clear control, and select that room. Selecting any of the route's stops, including the destination, SHALL keep the route and select that stop with its info panel. The room search box SHALL hold the active route's destination however navigation was started, and SHALL be emptied when the route is cleared, whether by the clear control, Reset View or selecting another room.
@@ -193,12 +201,20 @@ The navigation search SHALL offer a visible control to add the room currently en
 - **WHEN** a user enters a room and activates "go" without ever activating "add stop"
 - **THEN** navigation starts to that one room, exactly as it did before this change
 
-### Requirement: Stop markers show arrival at an intermediate stop
-Wherever the displayed portion of a route reaches a stop that is not the route's final destination, the system SHALL show a marker at that stop's point, distinct from a turn or stairs marker, naming the room reached. Each stop marker SHALL be shown the same way turn/stairs markers are (see "Turn and stairs markers show the way along the route"): a single, fully coloured dot hidden behind a wall the same way the route line is, with a legend entry of the same colour, grouped into the legend's per-floor sections alongside that floor's turn and stairs markers.
+### Requirement: Stop markers show arrival at a stop, including the last one
+Wherever the displayed portion of a route reaches one of its stops, the system SHALL show a marker at that stop's point, distinct from a turn or stairs marker, naming the room reached — for a multi-stop route (more than one stop), this includes the route's own last stop (the destination), which on screen gets the same arrival marker every earlier stop already does, not only its selection highlight and info panel. Each stop marker SHALL be shown the same way turn/stairs markers are (see "Turn and stairs markers show the way along the route"): a single, fully coloured dot hidden behind a wall the same way the route line is, with a legend entry of the same colour, grouped into the legend's per-floor sections alongside that floor's turn and stairs markers. A single-destination route (one stop) keeps showing no stop marker at all, exactly as before this change — its one destination is still marked only by selection. The printed route (see "The active route can be printed") is unaffected: it continues to word the destination's own arrival as its own separate line, not as one more numbered marker step, so printing never doubles it up.
 
 #### Scenario: Reaching an intermediate stop
 - **WHEN** the displayed route reaches a stop that is not the route's last one
 - **THEN** a marker at that point names the room reached, with a legend entry of the same colour in that floor's section
+
+#### Scenario: Reaching the last stop of a multi-stop route
+- **WHEN** a route visits `105` then ends at `203`, and the displayed route reaches `203`
+- **THEN** a marker at `203`'s own point names it, with a legend entry of the same colour in that floor's section, the same as `105`'s own marker did
+
+#### Scenario: A single-destination route is unaffected
+- **WHEN** a route has only one stop, and the displayed route reaches it
+- **THEN** no stop marker is shown for it — it is still marked only by being selected, exactly as before this change
 
 ### Requirement: Confirming arrival reveals the route's next leg
 For a route with more than one stop, the system SHALL NOT draw the leg from a stop to the next one until the user confirms having reached that stop — by activating "step forward" (see "A multi-floor route reveals one floor at a time") once it has revealed as much of the current leg as it can, there being no separate control for this from stepping through floors. "Step forward" SHALL NOT be shown once the route's last stop (the destination) has been reached. Activating it there SHALL reveal the next leg's floors for "step forward" to advance through next.
@@ -229,6 +245,10 @@ The stop's own floor SHALL show only the leg currently being walked, not the one
 #### Scenario: A floor already left behind keeps its history
 - **WHEN** a route's first leg crosses from the ground floor up to floor 1, where its first stop is, and arrival there is confirmed
 - **THEN** the ground floor still shows that leg's path if the user steps back to it, even though floor 1 now shows only the next leg
+
+#### Scenario: A stop's floor is revisited several legs later, not the very next one
+- **WHEN** a route's first stop is on floor 1, its later legs cross other floors in between, and a later stop's own leg returns to floor 1 again
+- **THEN** floor 1 shows only that later leg once it is confirmed, with the first stop's own arrival replaced there too — not shown on any floor crossed in between while waiting to return to floor 1
 
 ### Requirement: A confirmed arrival can be undone
 Undoing the most recently confirmed arrival SHALL use the same "step back" control a route steps back through floors with (see "A multi-floor route reveals one floor at a time"), there being no separate control for this: once "step back" has nothing earlier to return to within the leg being walked, activating it again SHALL instead lock the leg leading out of the most recently confirmed stop back up, the same as before it was confirmed. "Step back" SHALL NOT be shown while no floor and no confirmation remain to step back through.
