@@ -87,6 +87,8 @@ The free plan allows one custom connector; in Team and Enterprise organisations 
 
 6. In a new chat, ask the [test question](#check-that-it-works).
 
+   ![ChatGPT's answer about room 105 with live values and the explorer link](../../../../assets/ai-assistants/chatgpt-6.png)
+
 Works with the free plan.
 
 ## Gemini
@@ -107,7 +109,7 @@ Works with the free plan.
 
    ![The dialog Save your custom app with the four actions](../../../../assets/ai-assistants/gemini-4.png)
 
-5. In a new chat, ask the [test question](#check-that-it-works) and **name LeoIoT in it**, for example “How is the air in room 105? Use LeoIoT.” Gemini only asks the server when you name it.
+5. In a new chat, ask the [test question](#check-that-it-works) and **name LeoIoT in it**, for example “How is the air in room 105? Use LeoIoT.” Without it, Gemini may not know that “room 105” means a room of the school and answers without asking the server.
 
    ![Gemini's answer about room 105 with values, link and directions](../../../../assets/ai-assistants/gemini-5.png)
 

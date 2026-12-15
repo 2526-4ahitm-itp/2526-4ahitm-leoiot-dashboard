@@ -87,6 +87,8 @@ Mit dem kostenlosen Plan ist ein eigener Connector möglich; in Team- und Enterp
 
 6. In einem neuen Chat die [Testfrage](#prüfen-ob-es-funktioniert) stellen.
 
+   ![Antwort von ChatGPT zu Raum 105 mit Live-Werten und dem Link in den Explorer](../../../assets/ai-assistants/chatgpt-6.png)
+
 Funktioniert mit dem kostenlosen Plan.
 
 ## Gemini
@@ -107,7 +109,7 @@ Funktioniert mit dem kostenlosen Plan.
 
    ![Der Dialog Save your custom app mit den vier Aktionen](../../../assets/ai-assistants/gemini-4.png)
 
-5. In einem neuen Chat die [Testfrage](#prüfen-ob-es-funktioniert) stellen und **LeoIoT darin nennen**, zum Beispiel „Wie ist die Luft in Raum 105? Nutze LeoIoT.“ Gemini fragt den Server nur, wenn man ihn nennt.
+5. In einem neuen Chat die [Testfrage](#prüfen-ob-es-funktioniert) stellen und **LeoIoT darin nennen**, zum Beispiel „Wie ist die Luft in Raum 105? Nutze LeoIoT.“ Ohne das weiß Gemini unter Umständen nicht, dass mit „Raum 105“ ein Raum der Schule gemeint ist, und antwortet, ohne den Server zu fragen.
 
    ![Antwort von Gemini zu Raum 105 mit Werten, Link und Weg](../../../assets/ai-assistants/gemini-5.png)
 
