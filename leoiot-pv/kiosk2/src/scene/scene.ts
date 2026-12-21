@@ -65,11 +65,23 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
 
   let mountains: THREE.Mesh | null = null;
   let heightTex: THREE.DataTexture | null = null;
+  let heightData: Uint16Array | null = null; // Daten der Höhentextur, bleiben bei gleicher Tageszahl in Gebrauch
+  let lastRows = -1;
 
   function setLandscape(grid: Float32Array, days: number): void {
     const rows = days + PAD * 2;
+    const half = Uint16Array.from(grid, (x) => THREE.DataUtils.toHalfFloat(x));
+    // Gleich viele Tage: Netz und Shader bleiben, nur die Höhen werden neu geschrieben.
+    // Neu gebaut wird nur, wenn ein Tag dazukommt oder wegfällt (höchstens einmal am Tag).
+    if (heightTex && heightData && rows === lastRows) {
+      heightData.set(half);
+      heightTex.needsUpdate = true;
+      return;
+    }
+    lastRows = rows;
     heightTex?.dispose();
-    heightTex = new THREE.DataTexture(Uint16Array.from(grid, (x) => THREE.DataUtils.toHalfFloat(x)), COLS, rows, THREE.RedFormat, THREE.HalfFloatType);
+    heightData = half;
+    heightTex = new THREE.DataTexture(half, COLS, rows, THREE.RedFormat, THREE.HalfFloatType);
     heightTex.magFilter = heightTex.minFilter = THREE.LinearFilter;
     heightTex.needsUpdate = true;
     uniforms.uH.value = heightTex;

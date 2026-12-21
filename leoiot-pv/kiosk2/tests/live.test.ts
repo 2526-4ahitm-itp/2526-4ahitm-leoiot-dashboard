@@ -3,7 +3,6 @@ import type { SocketLike } from '@leoiot-pv/shared/live';
 import { liveMoment, storedStand } from '../src/core/moments';
 import { isDaylight, nextSunrise, sunrise, sunset } from '../src/core/sun';
 import { createStore, type Snapshot } from '../src/data/store';
-import { msUntilReload } from '../src/ui/reload';
 import { syntheticPoints } from './helpers';
 
 // Bezugswerte für 48,267° N, 14,253° O von api.sunrise-sunset.org, abgerufen am 2026-11-03
@@ -116,11 +115,16 @@ describe('Datenspeicher', () => {
     h.sockets[0].onmessage?.({ data: JSON.stringify({ type: 'pv', data: { pv_power_kw: 42.3, load_power_kw: 10, grid_power_kw: 32.3, battery_power_kw: 0 } }) });
     expect(h.last().live?.kw).toBeCloseTo(42.3, 5);
   });
-});
 
-describe('Nächtliches Neuladen', () => {
-  it('um 03:30 Wiener Zeit', () => {
-    expect(msUntilReload(new Date('2026-11-03T02:00:00Z'))).toBe(30 * 60_000);
-    expect(msUntilReload(new Date('2026-11-03T03:00:00Z'))).toBe(23.5 * 3_600_000);
+  it('lässt das Jahr bei einer Live-Meldung unverändert, damit die Landschaft nicht neu gebaut wird', async () => {
+    const h = harness('2026-06-10T10:00:00Z', async (flux) => (flux.includes('total_yield') ? csv([{ t: 0, value: 1 }]) : csv(syntheticPoints('2026-06-01', 9, () => 10))));
+    h.store.start();
+    await new Promise((r) => setTimeout(r, 0));
+    const year = h.last().year;
+    expect(year).not.toBeNull();
+    h.sockets[0].onopen?.();
+    h.sockets[0].onmessage?.({ data: JSON.stringify({ type: 'pv', data: { pv_power_kw: 42.3, load_power_kw: 10, grid_power_kw: 32.3, battery_power_kw: 0 } }) });
+    expect(h.last().live?.kw).toBeCloseTo(42.3, 5);
+    expect(h.last().year).toBe(year);
   });
 });

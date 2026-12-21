@@ -1,6 +1,6 @@
 // Aus den gespeicherten Produktionsständen wird die Landschaft: je Tag eine Reihe von Leistungswerten (reine Funktionen).
 import { validRows, type CounterRow } from '@leoiot-pv/shared/influx';
-import { addDays, viennaDateKey, viennaDayStart } from '@leoiot-pv/shared/time';
+import { addDays, viennaDayStart } from '@leoiot-pv/shared/time';
 import type { Counters } from '@leoiot-pv/shared/energy';
 
 /** Erstes und letztes Fenster des Tages, das gezeigt wird: 04:00 bis 20:40, je zehn Minuten. */
@@ -71,9 +71,11 @@ function yieldAt(rows: CounterRow[], t: number): number | null {
 /** Leistung je Fenster aus den aufbereiteten Ständen eines Tages: Zuwachs über 30 Minuten um die Fenstermitte. */
 export function dayPower(rows: CounterRow[], key: string): Float32Array {
   const power = new Float32Array(COLS).fill(NaN);
-  const start = viennaDayStart(key).getTime();
+  // Vom Ende des Tages aus gerechnet: Die Zeitumstellung liegt vor 04:00, also hat das Tagesende denselben
+  // Versatz wie alle Fenster. Von Mitternacht aus lägen die Fenster an den zwei Umstellungstagen eine Stunde daneben.
+  const end = viennaDayStart(addDays(key, 1)).getTime();
   for (let c = 0; c < COLS; c++) {
-    const t = start + (FIRST_MINUTE + c * WINDOW_MIN) * 60_000;
+    const t = end - (1440 - FIRST_MINUTE - c * WINDOW_MIN) * 60_000;
     const a = yieldAt(rows, t - HALF_SPAN_MS), b = yieldAt(rows, t + HALF_SPAN_MS);
     if (a !== null && b !== null) power[c] = Math.max(0, (b - a) / ((2 * HALF_SPAN_MS) / 3_600_000));
   }
@@ -105,18 +107,21 @@ function dropCatchUp(power: Float32Array): void {
  * Der Film beginnt mit dem ersten Tag, der eine Tageskurve hat: an ihm zeichnet die Sonne vor, was ein Berg ist.
  */
 export function buildYear(points: YieldPoint[], firstKey: string, lastKey: string): Year {
-  const byDay = new Map<string, YieldPoint[]>();
-  for (const p of points) {
-    const key = viennaDateKey(new Date(p.t));
-    let list = byDay.get(key);
-    if (!list) byDay.set(key, (list = []));
-    list.push(p);
-  }
+  // Tagesgrenzen einmal berechnen und die sortierten Stände der Reihe nach zuteilen; ein Intl-Aufruf je Stand
+  // wäre bei einem ganzen Jahr (rund 50 000 Stände) alle fünf Minuten ein spürbarer Ruck.
+  const keys: string[] = [];
+  for (let key = firstKey; key <= lastKey; key = addDays(key, 1)) keys.push(key);
+  const starts = [...keys, addDays(lastKey, 1)].map((k) => viennaDayStart(k).getTime());
+  const sorted = [...points].sort((a, b) => a.t - b.t);
+  let p = 0;
+  while (p < sorted.length && sorted[p].t < starts[0]) p++;
   const days: Day[] = [];
   let yesterday: number | null = null;
   let lastReading: number | null = null;
-  for (let key = firstKey; key <= lastKey; key = addDays(key, 1)) {
-    const list = (byDay.get(key) ?? []).sort((a, b) => a.t - b.t);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const list: YieldPoint[] = [];
+    while (p < sorted.length && sorted[p].t < starts[i + 1]) list.push(sorted[p++]);
     if (list.length === 0) {
       days.push({ key, power: new Float32Array(COLS).fill(NaN), energy: null, coverage: 0 });
       yesterday = null;
