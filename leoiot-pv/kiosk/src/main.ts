@@ -9,7 +9,7 @@ import { initTheme } from './ui/theme';
 import { readColors } from './ui/colors';
 import { applyFieldState, applyPageState, fieldStates, pageState, type FieldStates } from './ui/fieldState';
 import { renderHeader } from './ui/header';
-import { scheduleNightlyReload } from './ui/reload';
+import { scheduleNightlyReload } from '@leoiot-pv/shared/reload';
 import { watchActivity } from './ui/idle';
 import type { Panel } from './ui/panel';
 import { createTodayPanel } from './panels/today';
@@ -36,7 +36,7 @@ const kiosk = createKiosk({ query: (flux) => queryInflux(flux), now: () => Date.
 const live = createLiveClient({
   urls: liveUrls(location),
   onMessage: (m) => kiosk.handleLive(m),
-  onStatus: (connected) => kiosk.setLiveConnected(connected),
+  onStatus: () => {}, // Verbindungsstatus wird nicht angezeigt
 });
 
 const grid = document.querySelector('main.grid') as HTMLElement;
@@ -79,5 +79,5 @@ window.addEventListener('resize', restyle);
 render();
 kiosk.start();
 live.start();
-scheduleNightlyReload();
+scheduleNightlyReload(import.meta.env.BASE_URL);
 watchActivity();

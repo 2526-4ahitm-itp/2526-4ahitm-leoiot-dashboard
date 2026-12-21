@@ -35,13 +35,15 @@ export interface KioskView {
 /** Alles, was die Anzeige braucht, aus Zustand und Uhrzeit. Reine Funktion. */
 export function buildView(state: KioskState, now: number): KioskView {
   const today = state.rows.length > 0 ? state.rows[state.rows.length - 1].counters : null;
+  const stale = state.lastDataAt !== null && now - state.lastDataAt > STALE_MS;
 
   let flow: KioskView['flow'] = null;
   if (state.livePower && now - state.livePower.t <= LIVE_MAX_AGE_MS) {
     flow = { power: state.livePower.power, source: 'live' };
   } else {
     const avg = averagePower(state.rows);
-    if (avg) flow = { power: avg.power, source: 'average' };
+    // Mittelwert nur, solange er nicht veraltet ist; Panel und Kopfzeile wechseln gemeinsam
+    if (avg && now - avg.t <= STALE_MS) flow = { power: avg.power, source: 'average' };
   }
 
   return {
@@ -58,6 +60,6 @@ export function buildView(state: KioskState, now: number): KioskView {
     power: powerSeries(state.rows, new Date(state.dayStart)),
     flow,
     lastDataAt: state.lastDataAt,
-    stale: state.lastDataAt !== null && now - state.lastDataAt > STALE_MS,
+    stale,
   };
 }

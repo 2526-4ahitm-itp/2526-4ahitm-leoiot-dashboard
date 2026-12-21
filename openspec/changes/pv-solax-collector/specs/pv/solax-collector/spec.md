@@ -83,9 +83,9 @@ The collector SHALL take the SolaX login, the plant identifier, the database tok
 At any time at most one collector SHALL store readings in the production bucket and publish to the production topic, and at most one collector SHALL use the SolaX account, because the cloud keeps only one valid session per account. A collector that is run for a test SHALL store in a separate bucket and SHALL NOT publish.
 
 #### Scenario: Test run
-- **WHEN** the new collector is run for a test before the switch
-- **THEN** it stores in a separate bucket, does not publish, and the production bucket and the live topic receive data from the legacy collector only
+- **WHEN** a collector is run for a test
+- **THEN** it stores in a separate bucket, does not publish, and the production bucket and the live topic receive data from the production collector only
 
-#### Scenario: Switch
-- **WHEN** the new collector takes over
-- **THEN** the legacy collector has been stopped first, and readers find at most two consecutive minutes without a point
+#### Scenario: Handover
+- **WHEN** one collector takes over from another
+- **THEN** the old collector has been stopped first, and readers find at most two consecutive minutes without a point

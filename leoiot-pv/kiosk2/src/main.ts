@@ -6,6 +6,7 @@ import '@fontsource/dm-mono/500.css';
 import './styles/kiosk2.css';
 import { dayRange } from '@leoiot-pv/shared/time';
 import { formatNumber } from '@leoiot-pv/shared/format';
+import { liveUrls, queryInflux } from '@leoiot-pv/shared/api';
 import { COLS, FIRST_MINUTE, WINDOW_MIN, heightGrid, type Year } from './core/yearData';
 import { bestDay, counterAt, cumulative, milestones } from './core/facts';
 import { LOOP, film, schedule, type FilmInput, type Schedule } from './core/film';
@@ -16,7 +17,7 @@ import { createStore, type Snapshot } from './data/store';
 import { createScene, type Scene } from './scene/scene';
 import { createOverlay, type Texts } from './ui/overlay';
 import { createQuality } from './ui/quality';
-import { scheduleNightlyReload } from './ui/reload';
+import { scheduleNightlyReload } from '@leoiot-pv/shared/reload';
 
 const BASE = import.meta.env.BASE_URL;
 const params = new URLSearchParams(location.search);
@@ -39,8 +40,9 @@ function say(title: string, text: string): void {
 /** Was der Ablauf aus einem geladenen Jahr wissen muss. */
 function inputOf(year: Year, total: number, grid: Float32Array): FilmInput {
   const n = year.days.length;
-  const t = now(), start = dayRange(t).start.getTime();
-  const minute = (t.getTime() - start) / 60_000;
+  // Minute des Tages vom Tagesende aus gerechnet, damit sie auch an den Tagen der Zeitumstellung zur Uhr passt
+  const t = now(), end = dayRange(t).end.getTime();
+  const minute = 1440 - (end - t.getTime()) / 60_000;
   return {
     days: n,
     levels: (d, c) => grid[(Math.max(-PAD, Math.min(n + PAD - 1, d)) + PAD) * COLS + c] ?? 0,
@@ -86,17 +88,14 @@ function adopt(s: Snapshot): void {
 }
 
 const store = createStore({
-  query: async (flux) => {
-    const r = await fetch(BASE + 'api/query', { method: 'POST', headers: { 'Content-Type': 'application/vnd.flux', Accept: 'application/csv' }, body: flux, cache: 'no-store', signal: AbortSignal.timeout(20_000) });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.text();
-  },
+  query: (flux) => queryInflux(flux, BASE, 20_000),
   now,
-  liveUrls: [...new Set([(location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + BASE + 'ws', (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws'])],
+  liveUrls: liveUrls(location, BASE),
   onChange: (s) => {
     snap = s;
     if (!current || (current.total === null && s.total !== null)) adopt(s);
-    else pending = s;
+    // Nur eine reine Live-Meldung ändert am Ablauf nichts; dann bleibt die Landschaft, wie sie ist
+    else if (s.year !== current.year || s.total !== current.total) pending = s;
   },
 });
 
@@ -139,7 +138,9 @@ function frame(time: number): void {
   if (pending && Math.floor(time / LOOP) !== loopIndex) { adopt(pending); pending = null; }
   loopIndex = Math.floor(time / LOOP);
   if (!current) {
-    say(snap.failed ? 'Keine Daten' : 'Daten werden geladen', snap.failed ? 'Die Datenquelle antwortet gerade nicht. Der Film startet von selbst, sobald sie wieder da ist.' : '');
+    if (snap.failed) say('Keine Daten', 'Die Datenquelle antwortet gerade nicht. Der Film startet von selbst, sobald sie wieder da ist.');
+    else if (snap.year && snap.year.days.length === 0) say('Noch keine Messwerte', 'Der Film startet von selbst, sobald die Anlage einen ganzen Tag aufgezeichnet hat.');
+    else say('Daten werden geladen', '');
     return;
   }
   say('', '');

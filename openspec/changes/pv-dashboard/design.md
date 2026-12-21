@@ -64,9 +64,9 @@ The dashboard's nginx forwards `POST /pv/api/query` to InfluxDB with the token f
 
 ### D6. Day totals and period sums in the database
 
-A day's totals are the last value of each daily counter within the Vienna day; week and month bars are those per-day values; year bars are the sums of the day values per month. The query uses Flux with `option location = timezone.location(name: "Europe/Vienna")` and `aggregateWindow(every: 1d, fn: last, createEmpty: true)`, so a year needs about 365 rows per field instead of 525 600 points.
+A day's totals are the last value of each daily counter within the Vienna day; week and month bars are those per-day values; year bars are the sums of the day values per month. The query uses Flux with `option location = timezone.location(name: "Europe/Vienna")` and `aggregateWindow(every: 1d, fn: last, createEmpty: false, timeSrc: "_start")`, so a year needs about 365 rows per field instead of 525 600 points.
 
-Taking the last value, not the maximum, follows from the contract: the first points after midnight may still carry the totals of the day before, which would make the maximum of a new day too high. A counter that steps back shortly before midnight makes the day's total too low by the step; this is accepted (see `platform-pv-counter-stepback`). `createEmpty: true` makes days without a point visible as gaps rather than missing bars.
+Taking the last value, not the maximum, follows from the contract: the first points after midnight may still carry the totals of the day before, which would make the maximum of a new day too high. A counter that steps back shortly before midnight makes the day's total too low by the step; this is accepted (see `platform-pv-counter-stepback`). Days without a point are absent from the result; `dayRows` gives every day of the period a row and marks those days as gaps.
 
 The power curve of a day is computed from counter differences per five minutes as in the kiosk, through the shared counter handling (kiosk design D10).
 

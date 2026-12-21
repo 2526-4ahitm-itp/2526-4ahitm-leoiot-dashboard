@@ -87,6 +87,13 @@ services:
       # COLLECTOR_PUBLISH=0 in leoiot-pv/.env.
       COLLECTOR_INFLUX_BUCKET: ${COLLECTOR_INFLUX_BUCKET:-server_data}
       COLLECTOR_PUBLISH: ${COLLECTOR_PUBLISH:-1}
+      # Optional; unset means the defaults shown here.
+      COLLECTOR_INFLUX_URL: ${COLLECTOR_INFLUX_URL:-http://influxdb:8086}
+      COLLECTOR_INFLUX_ORG: ${COLLECTOR_INFLUX_ORG:-leoiot}
+      COLLECTOR_MQTT_URL: ${COLLECTOR_MQTT_URL:-mqtt://mosquitto:1883}
+      COLLECTOR_SOLAX_BASE_URL: ${COLLECTOR_SOLAX_BASE_URL:-https://openapi-eu.solaxcloud.com}
+      COLLECTOR_INTERVAL_MS: ${COLLECTOR_INTERVAL_MS:-60000}
+      COLLECTOR_HEALTH_FILE: ${COLLECTOR_HEALTH_FILE:-/tmp/collector-last-delivery}
     healthcheck:
       # Unhealthy when the last delivered reading is older than five minutes.
       test: ["CMD", "node", "healthcheck.mjs"]

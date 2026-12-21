@@ -35,7 +35,7 @@ Die Plattform-Einheit (`leoiot-platform/compose.yaml`) startet den Broker `mosqu
 | `grafana` | `grafana/grafana:latest` | Dashboards (Provisioning aus `legacy/grafana/`) |
 | `quarkus-app` | Build aus `legacy/backend/sensor-data-generator` | Sensordaten-Generator (publiziert u. a. `sine`, `room-temperature`) |
 | `frontend` | `node:20-alpine`, `./frontend` | 3D-Explorer (Vite-Dev-Server) |
-| `dashboard-v2` | `node:20-alpine`, `./dashboard-v2` | Dashboard (Raumklima und PV, Vite-Dev-Server) |
+| `dashboard-v2` | `node:20-alpine`, `./dashboard-v2` | Dashboard (Raumklima, Vite-Dev-Server) |
 | `mqtt-ws-bridge` | `node:20-alpine`, `./mqtt-ws-bridge` | Bridge: gibt MQTT-Messwerte per WebSocket an den Browser weiter |
 | `fake-sensors` | `node:20-alpine`, `./fake-sensors` | simulierte Sensoren zum Testen |
 
@@ -52,6 +52,9 @@ Die Plattform-Einheit (`leoiot-platform/compose.yaml`) startet den Broker `mosqu
 | 8088 | Hauptkiosk (`leoiot-pv/`, nur auf `127.0.0.1`) |
 | 8089 | PV-Dashboard (`leoiot-pv/`, nur auf `127.0.0.1`) |
 | 8090 | `mqtt-ws-bridge` (WebSocket) |
+| 8091 | 3D-Gebäudeexplorer (`leoiot-3d/`, nur auf `127.0.0.1`) |
+| 8092 | Raumklima-Dashboard (`leoiot-sensors/`, nur auf `127.0.0.1`) |
+| 8093 | Zweiter Kiosk „Unser Sonnenjahr“ (`leoiot-pv/`, nur auf `127.0.0.1`) |
 
 `quarkus-app`, `telegraf` und `fake-sensors` veröffentlichen keine Ports.
 
@@ -66,7 +69,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Danach ist der Kiosk unter `http://localhost:8088/kiosk/` und das PV-Dashboard unter `http://localhost:8089/pv/` erreichbar. Beide nutzen denselben Lese-Token; er bleibt in ihrem nginx, der Browser bekommt ihn nicht.
+Danach ist der Kiosk unter `http://localhost:8088/kiosk/`, das PV-Dashboard unter `http://localhost:8089/pv/` und der zweite Kiosk unter `http://localhost:8093/kiosk2/` erreichbar. Alle drei nutzen denselben Lese-Token; er bleibt in ihrem nginx, der Browser bekommt ihn nicht.
 
 Für die Entwicklung (Node 20 oder neuer):
 
@@ -157,4 +160,4 @@ npm run dev
 - `legacy/fake-sensors/index.js`
 - `legacy/backend/sensor-data-generator/src/main/resources/application.properties`
 - `legacy/frontend/package.json`, `legacy/dashboard-v2/package.json`
-- `leoiot-pv/compose.yaml`, `leoiot-pv/.env.example`, `leoiot-pv/kiosk/package.json`, `leoiot-pv/kiosk/README.md`, `leoiot-pv/dashboard/package.json`
+- `leoiot-pv/compose.yaml`, `leoiot-pv/.env.example`, `leoiot-pv/kiosk/package.json`, `leoiot-pv/kiosk/README.md`, `leoiot-pv/dashboard/package.json`, `leoiot-pv/kiosk2/package.json`

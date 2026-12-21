@@ -5,8 +5,8 @@ New PV data collection, PV dashboard and kiosk displays.
 | | |
 |---|---|
 | **Owning team** | PV-Dashboard — Daniel Lettner, Stefan Schachner |
-| **Status** | Collector, main kiosk and PV dashboard live on vm23 |
-| **Spec group** | `openspec/specs/pv/` |
+| **Status** | Collector, main kiosk, PV dashboard and second kiosk live on vm23 |
+| **Spec group** | `pv` (`openspec/specs/pv/`, so far only `solax-collector`; the other PV specs are still in `openspec/changes/pv-*/`) |
 
 ## Layout
 
@@ -42,16 +42,17 @@ Container:
 1. `cd leoiot-pv`
 2. Copy `.env.example` to `.env` and enter the read token.
 3. `docker compose up -d --build`
-4. Open `http://localhost:8088/kiosk/` and `http://localhost:8089/pv/`.
+4. Open `http://localhost:8088/kiosk/`, `http://localhost:8089/pv/` and `http://localhost:8093/kiosk2/`.
 
-The previous stack (`legacy/docker-compose.yaml`) must be running, because InfluxDB and the WebSocket bridge still live there.
+`leoiot-platform/compose.yaml` (shared network and broker) and then `legacy/docker-compose.yaml` (InfluxDB and the WebSocket bridge) must be running.
 
 ## Variables
 
-- `KIOSK_INFLUX_TOKEN` (required): read token for the bucket `server_data`; the dashboard uses the same token.
+- `KIOSK_INFLUX_TOKEN` (required): read token for the bucket `server_data`; the dashboard and the second kiosk use the same token.
 - `DASHBOARD_PORT` (optional, default `8089`): host port of the dashboard, bound to `127.0.0.1`.
 - `KIOSK_PORT` (optional, default `8088`): host port, bound to `127.0.0.1`.
-- `PLATFORM_NETWORK` (optional, default `2526-4ahitm-leoiot-dashboard_leoiot`): network of the previous stack.
+- `KIOSK2_PORT` (optional, default `8093`): host port of the second kiosk, bound to `127.0.0.1`.
+- `PLATFORM_NETWORK` (optional, default `2526-4ahitm-leoiot-dashboard_leoiot`): shared network, created by `leoiot-platform/compose.yaml`.
 - `COLLECTOR_*`: settings of the collector, only needed with the profile `collector`; see `collector/README.md`.
 
 ## What is live
@@ -63,7 +64,7 @@ The previous stack (`legacy/docker-compose.yaml`) must be running, because Influ
 
 ## Still in the previous system
 
-- The old PV view of `/dashboard/` (`legacy/dashboard-v2/`). `/pv/` is the current address; the old view stays until a link to `/pv/` replaces it, tracked in [#128](https://github.com/2526-4ahitm-itp/2526-4ahitm-leoiot-dashboard/issues/128).
+- Nothing PV-specific in the code: since #136 (merged 2026-11-03) "PV System" on `/dashboard/` links to `/pv/` and the old PV view is removed. Release and host nginx reload on vm23 are still open in [#128](https://github.com/2526-4ahitm-itp/2526-4ahitm-leoiot-dashboard/issues/128). InfluxDB and the WebSocket bridge still run in `legacy/`.
 
 ## Planned
 

@@ -21,7 +21,10 @@ export interface BrokerOptions {
   username: string;
   password: string;
   log: Log;
-  connect?: (url: string, options: { username: string; password: string; reconnectPeriod: number }) => MqttLike;
+  connect?: (
+    url: string,
+    options: { username: string; password: string; reconnectPeriod: number; reconnectOnConnackError: boolean },
+  ) => MqttLike;
 }
 
 export function createBroker(options: BrokerOptions) {
@@ -30,11 +33,13 @@ export function createBroker(options: BrokerOptions) {
 
   function ensureClient(): MqttLike {
     if (!client) {
-      // Der Client verbindet sich selbst neu (alle 5 s), solange der Broker fehlt.
+      // Der Client verbindet sich selbst neu (alle 5 s), solange der Broker fehlt –
+      // auch nach einem abgelehnten CONNACK (z. B. „Not authorized“ beim Neustart des Brokers).
       client = connect(options.url, {
         username: options.username,
         password: options.password,
         reconnectPeriod: 5000,
+        reconnectOnConnackError: true,
       });
       client.on('connect', () => options.log(`MQTT verbunden mit ${options.url}`));
       client.on('error', (error: Error) => options.log(`MQTT-Fehler: ${error.message}`));

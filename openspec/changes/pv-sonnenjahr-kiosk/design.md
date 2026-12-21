@@ -39,7 +39,7 @@ The look depends on three custom shaders the prototype proved: the sky with the 
 
 - Year: `daily_yield` of the last 365 Vienna days, last value per 10-minute window (`window(every: 10m)`, `last()`), as `todayQuery` does with 5 minutes. About 52 000 points, read once at start and after the nightly reload (03:30, as the main kiosk does).
 - Today: the same at 10-minute resolution for today only, every five minutes.
-- Lifetime: last `total_yield` once a minute; between those the live channel's `totalYield` of the daily totals message.
+- Lifetime: last `total_yield` once a minute.
 - Live power: `pv_power_kw` from `/kiosk2/ws` through `createLiveClient` in `shared`.
 
 Power per window = increase of the stored production over the 30 minutes around the window, divided by half an hour (the cloud writes `daily_yield` only about every 20 minutes, found in the real data on 2026-11-03); a reading below the day's highest value so far is skipped; the day-change and step-back rules are the ones in `shared/influx.ts` (`monotoneRows`, `validRows`) and are reused, not rewritten. A window without a point is missing (spec "Missing readings"); a day without any point is a gap. The film starts with the first day that has a day curve (production above 0.5 kWh and readings for at least half of the windows), because the point of light explains the landscape on that day.
@@ -48,7 +48,7 @@ Power per window = increase of the stored production over the 30 minutes around 
 
 ### D4. Grid of the landscape
 
-One row per day, one column per 10-minute window between 04:00 and 20:40 (100 columns), interpolated to 300 vertices along the ridge. Within a day the windows are smoothed lightly (1-2-1); across days there is no smoothing since 2026-11-24 (D13). Heights are normalised by the highest window power of the loaded year, so a ridge's height compares across all days (spec "same height scale"). The grid is a half-float texture, sampled by the terrain and the shadows.
+One row per day, one column per 10-minute window between 04:00 and 20:40 (100 columns), with two vertices per window along the ridge (D13). Within a day the windows are smoothed lightly (1-2-1); across days there is no smoothing since 2026-11-24 (D13). Heights are normalised by the highest window power of the loaded year, so a ridge's height compares across all days (spec "same height scale"). The grid is a half-float texture, sampled by the terrain and the shadows.
 
 ### D5. The film is a pure function of time and data
 

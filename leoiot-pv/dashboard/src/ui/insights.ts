@@ -68,7 +68,6 @@ export function renderKeyFigures(root: HTMLElement, i: KeyFiguresInput): void {
     else {
       dd.append(kwh(e.value, i.lang), ' · ', open(e.key));
       if (key === 'bestDay' || key === 'worstDay') dd.append(el('span', { class: 'note' }, L.quantities.production));
-      if (e.today) dd.append(el('span', { class: 'note' }, L.notFinished));
     }
     return el('div', { class: 'fig' }, nameWithInfo(key, L.names[key as keyof typeof L.names], i.lang), dd);
   };
@@ -77,7 +76,6 @@ export function renderKeyFigures(root: HTMLElement, i: KeyFiguresInput): void {
   if (f.meanProd === null && f.meanCons === null) meanDd.append(L.noData);
   else {
     meanDd.append(mean(L.quantities.production, f.meanProd), el('br'), mean(L.quantities.consumption, f.meanCons));
-    if (f.meanProd?.includesToday || f.meanCons?.includesToday) meanDd.append(el('span', { class: 'note' }, L.notFinished));
   }
   const c = f.completeness;
   const compDd = el('dd', { class: 'num' }, L.completenessValue(pct(c.percent / 100, i.lang), c.complete, c.past));

@@ -74,7 +74,6 @@ describe('Quelle nach Alter der Live-Werte', () => {
     todayStatus: 'ok',
     weekStatus: 'ok',
     lastDataAt: null,
-    liveConnected: true,
   };
   const state = (over: Partial<KioskState>): KioskState => ({ ...base, livePower: null, ...over }) as KioskState;
   const c = (k: number) => ({ yield: 10 * k, exported: 1 * k, imported: 2 * k, charged: 1 * k, discharged: 1 * k });
