@@ -31,7 +31,7 @@ The data come from the school's own plant, collected every minute, and are prese
 
 - Runs on the school server vm23 behind nginx; devices may reach only the school network, so nothing is loaded from foreign servers at run time.
 - Data: stored readings once per minute and a live channel for momentary power, both specified in `openspec/specs/platform/data-contract/spec.md`. Complete readings exist from 2026-04-20 on; before that only production is reliable.
-- Behaviour of each surface is specified in OpenSpec: `pv/main-kiosk`, `pv/dashboard` (`openspec/changes/pv-dashboard/`).
+- Behaviour of each surface is specified in OpenSpec: `pv/main-kiosk`, `pv/dashboard`, `pv/sonnenjahr-kiosk` (still in `openspec/changes/pv-main-kiosk/`, `pv-dashboard/`, `pv-sonnenjahr-kiosk/`).
 
 ## Capabilities and Constraints
 
