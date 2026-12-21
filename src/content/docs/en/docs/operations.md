@@ -22,10 +22,6 @@ The Pages workflow may write to the `gh-pages` branch; a new run cancels a run t
 
 CI checks a component when one of its files changed, and also every Node component of the same sub-project that uses it as a local `file:` dependency in its `package.json` (for example a shared package of two apps); their images are built as well. An image is built with its own folder as the context, unless a file `build-context` next to the `Dockerfile` names an ancestor folder within the same `leoiot-*` folder (for example `..`); `.github/ci/image-build.sh <dir>` builds it exactly as CI does.
 
-:::caution[Status]
-The automatic deployment takes effect only once the runner is installed on the VM, the GitHub environment `production` exists and the `release` branch exists. Until then `deploy.yml` does not run, and changes to the application are brought onto the VM by hand (section “Updating by hand”).
-:::
-
 ### How a release works
 
 1. Changes arrive by pull request into `main`. A merge into `main` does **not** start a deployment.
@@ -35,7 +31,7 @@ The automatic deployment takes effect only once the runner is installed on the V
 
 ### Deploy units and their order
 
-A deploy unit is a top-level folder with a Compose file: `legacy` and every `leoiot-*` folder with a `compose.yaml` (today `legacy` and `leoiot-pv`). Each unit is its own Compose project and is started from its own folder. The order is `leoiot-platform`, then `legacy`, then the other `leoiot-*` units alphabetically. A new unit is picked up without any change to the workflow as soon as it has a `compose.yaml`. If a unit fails, the following ones are not touched.
+A deploy unit is a top-level folder with a Compose file: `legacy` and every `leoiot-*` folder with a `compose.yaml` (today `leoiot-platform`, `legacy`, `leoiot-3d`, `leoiot-pv`, `leoiot-sensors`). Each unit is its own Compose project and is started from its own folder. The order is `leoiot-platform`, then `legacy`, then the other `leoiot-*` units alphabetically. A new unit is picked up without any change to the workflow as soon as it has a `compose.yaml`. If a unit fails, the following ones are not touched.
 
 For each affected unit the deployment runs `docker compose config -q` (fails early when the VM's `.env` is missing or incomplete) and then `docker compose up -d --build --remove-orphans`.
 
@@ -84,7 +80,7 @@ The runner runs on the VM as user `solmqadmin`, is registered as a repository ru
 
 ### Updating by hand
 
-As long as the runner and the `release` branch are missing, the manual route remains: update the old stack with `docker compose up -d --build` in the `legacy/` folder of the project directory, then recreate changed Node services by hand (`docker compose up -d --force-recreate --no-deps <service>`). The main kiosk is a separate Compose project (`leoiot-pv`); it is started or updated with `docker compose up -d --build` in the `leoiot-pv/` folder (setup: [Setup](../setup/#main-kiosk) page).
+If the runner is down, the manual route remains: update the old stack with `docker compose up -d --build` in the `legacy/` folder of the project directory, then recreate changed Node services by hand (`docker compose up -d --force-recreate --no-deps <service>`). The main kiosk is a separate Compose project (`leoiot-pv`); it is started or updated with `docker compose up -d --build` in the `leoiot-pv/` folder (setup: [Setup](../setup/#main-kiosk) page).
 
 ## Nginx routing
 
@@ -96,7 +92,8 @@ As long as the runner and the `release` branch are missing, the manual route rem
 | `/dashboard/` | `127.0.0.1:8081/` (`dashboard-v2`, prefix stripped) |
 | `/kiosk/` | `127.0.0.1:8088` (main kiosk from `leoiot-pv/`) |
 | `/pv/` | `127.0.0.1:8089` (PV dashboard from `leoiot-pv/`) |
-| `/3d/` | `127.0.0.1:8091` (3D building explorer from `leoiot-3d/`, prefix kept) |
+| `/3d/` | `127.0.0.1:8091` (3D building explorer from `leoiot-3d/`, prefix kept; the explorer's nginx passes `/3d/mcp` on to the MCP server, service `mcp`) |
+| `/sensors/` | `127.0.0.1:8092` (room-climate dashboard from `leoiot-sensors/`) |
 | `/kiosk/ws` | `127.0.0.1:8088` (WebSocket to the bridge, via the main kiosk's own nginx) |
 | `/kiosk2/`, `/kiosk2/ws` | `127.0.0.1:8093` (second kiosk "Unser Sonnenjahr" from `leoiot-pv/`) |
 | `/pv/ws` | `127.0.0.1:8089` (WebSocket to the bridge, via the PV dashboard's own nginx) |
@@ -106,9 +103,8 @@ As long as the runner and the `release` branch are missing, the manual route rem
 | `/influx/` | `127.0.0.1:8086/` (InfluxDB, prefix stripped) |
 | `/ws` | `127.0.0.1:8090` (WebSocket upgrade, `mqtt-ws-bridge`) |
 | `/mqtt` | `127.0.0.1:9001` (MQTT over WebSocket, broker of `leoiot-platform/`; anonymous, read-only on the room-climate topics; at most 20 connections per client address) |
-| `/solax/` | external Solax cloud API (`openapi-eu.solaxcloud.com`), header `Access-Control-Allow-Origin: *` is set |
 
-Only the paths `/kiosk`, `/dashboard` and `/3d` without a trailing slash are redirected with a 301 to the variant with `/`. Grafana is configured to match with `GF_SERVER_ROOT_URL` and `GF_SERVER_SERVE_FROM_SUB_PATH=true`.
+The paths `/kiosk`, `/kiosk2`, `/dashboard`, `/3d` and `/sensors` without a trailing slash are redirected with a 301 to the variant with `/`. Grafana is configured to match with `GF_SERVER_ROOT_URL` and `GF_SERVER_SERVE_FROM_SUB_PATH=true`.
 
 ## Backup and restore
 
@@ -141,7 +137,7 @@ According to the InfluxDB documentation, `--full` replaces the entire data set i
 - Credentials and tokens are stored in plain text in `legacy/docker-compose.yaml`, `legacy/backup/*.sh` and other files (not reproduced here).
 - The weekly backup job (cron) is set up only on the VM and is not stored in the repository.
 - Backups are stored only on the same VM; no external target is configured.
-- The deploy workflow (`deploy.yml`) takes effect only once the runner is installed on the VM, the `production` environment exists and the `release` branch exists; until then updates are made by hand. It uses a fixed path on the VM (`/home/solmqadmin/2526-4ahitm-leoiot-dashboard`).
+- The deploy workflow (`deploy.yml`) uses a fixed path on the VM (`/home/solmqadmin/2526-4ahitm-leoiot-dashboard`).
 - The Nginx configuration lives in `leoiot-platform/proxy/` but is not copied to the VM automatically (there: `/etc/nginx/sites-available/leoiot`).
 - Grafana is additionally reachable directly on port 3000, not only via Nginx under `/grafana/`.
 

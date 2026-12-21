@@ -59,7 +59,7 @@ CI runs these; run the ones your change affects before you push.
 Then, per line of the output (the commands are the ones in `.github/workflows/ci.yml`):
 
 - `docs true`: `npm ci && npm run build` at the root (Node 22).
-- `node <dir>`: `cd <dir> && npm ci && npm test --if-present && npm run build`. Node 22 for `leoiot-*`, Node 20 for `legacy/*`. If the component has no `build` script, run `node --check` on its entry file (`main` in `package.json`, default `index.js`) instead. `legacy/kiosk`, `legacy/kiosk4` and `legacy/leogreenKiosk` have no lockfile: use `npm install --no-package-lock` and never commit a lockfile there.
+- `node <dir>`: `cd <dir> && npm ci && npm test --if-present && npm run build`. Node 22 for `leoiot-*`, Node 20 for `legacy/*`. If the component has no `build` script, run `node --check` on its entry file (`main` in `package.json`, default `index.js`) instead. A component without a lockfile is installed with `npm install --no-package-lock`; never commit a lockfile there.
 - `maven <dir>`: `cd <dir> && ./mvnw -B verify` (Java 21).
 - `compose <file>`: `docker compose -f <file> config -q`. A unit with a `.env.example` is checked with it, empty values replaced:
 
