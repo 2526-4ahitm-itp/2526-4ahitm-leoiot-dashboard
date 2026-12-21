@@ -5,13 +5,11 @@ import { quantities, type DayRow, type Quantities } from './periods';
 export interface Extreme {
   key: string; // Tag
   value: number; // kWh
-  today: boolean; // heute, noch nicht abgeschlossen
 }
 
 export interface Mean {
   value: number; // kWh pro Tag
   days: number; // Tage mit Wert
-  includesToday: boolean;
 }
 
 export interface KeyFigures {
@@ -39,7 +37,7 @@ export function keyFigures(rows: DayRow[]): KeyFigures {
     for (const { row, q } of per) {
       const v = q[field];
       if (v === null) continue;
-      if (found === null || (best === 'max' ? v > found.value : v < found.value)) found = { key: row.key, value: v, today: row.today };
+      if (found === null || (best === 'max' ? v > found.value : v < found.value)) found = { key: row.key, value: v };
     }
     return found;
   };
@@ -47,7 +45,7 @@ export function keyFigures(rows: DayRow[]): KeyFigures {
     const withValue = per.filter(({ q }) => q[field] !== null);
     if (withValue.length === 0) return null;
     const sum = withValue.reduce((a, { q }) => a + (q[field] as number), 0);
-    return { value: sum / withValue.length, days: withValue.length, includesToday: withValue.some(({ row }) => row.today) };
+    return { value: sum / withValue.length, days: withValue.length };
   };
 
   const complete = past.filter((r) => completeCounters(r.counters) !== null);

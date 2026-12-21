@@ -18,6 +18,7 @@ import { loadDayCurve, loadDayTotals, loadDayTotalsByMonth, loadEarliest, loadLa
 import { createBar } from './ui/bar';
 import { createChart } from './ui/chart';
 import { el, HATCHED, QUANTITY_COLOR, swatch } from './ui/dom';
+import { keepFocus, updateChildren } from './ui/focus';
 import { renderFigures, quantityName } from './ui/figures';
 import { renderTable } from './ui/table';
 import { renderGuide } from './ui/guide';
@@ -59,6 +60,7 @@ export function startApp(): void {
   let token = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let liveClient: { stop(): void } | null = null;
+  let renderedDay = todayKey(); // Tag der letzten Darstellung (für den Wechsel um Mitternacht)
 
   const bar = createBar($('bar'), {
     onView: (view) => go({ view, key: periodStart(view, route.key) }),
@@ -106,6 +108,8 @@ export function startApp(): void {
   async function fetchData(r: Route): Promise<ViewData> {
     const today = todayKey();
     const latestPromise = containsToday(r) ? loadLatest(query) : Promise.resolve(null);
+    // als behandelt markieren, falls eine der folgenden Abfragen vorher scheitert; await unten wirft weiterhin
+    latestPromise.catch(() => undefined);
     if (r.view === 'day') {
       const before = addDays(r.key, -1);
       const byDay = await loadDayTotals(query, [before, r.key]);
@@ -146,6 +150,11 @@ export function startApp(): void {
   }
 
   setInterval(() => {
+    // nach Mitternacht einmal neu laden: Leiste, Einleitung und Live-Kanal auf den neuen Tag umstellen
+    if (status === 'ok' && renderedDay !== todayKey()) {
+      void load(false);
+      return;
+    }
     if (status === 'ok' && containsToday(route)) void load(false);
   }, REFRESH_MS);
   setInterval(() => {
@@ -268,19 +277,24 @@ export function startApp(): void {
   function renderLive(): void {
     const L = TEXT[lang];
     const now = Date.now();
-    liveEl.replaceChildren();
     statusEl.replaceChildren();
-    if (!data || status !== 'ok' || !containsToday(data.route)) return;
+    if (!data || status !== 'ok' || !containsToday(data.route)) {
+      liveEl.replaceChildren();
+      return;
+    }
+    // Live-Werte kommen alle paar Sekunden: gleiche Chips nur auffrischen, damit der Fokus bleibt
+    const nodes: Node[] = [];
     if (data.route.view === 'day' && data.curve) {
       const state = liveState(lastLive, data.curve.rows, now);
       if (state) {
-        liveEl.append(
+        nodes.push(
           ...partNodes(liveParts(state.power, lang)),
           document.createTextNode(' · '),
           el('span', { class: 'livebadge' + (state.label === 'live' ? ' on' : '') }, state.label === 'live' ? L.live : L.avg10),
         );
       }
     }
+    updateChildren(liveEl, nodes);
     const bits: string[] = [];
     if (data.latest !== null) bits.push(`${L.updated} ${viennaTime(new Date(data.latest))}`);
     if (isStale(data.latest, now)) bits.push(L.outdated);
@@ -321,6 +335,7 @@ export function startApp(): void {
   }
 
   function renderAll(animate: boolean): void {
+    renderedDay = todayKey();
     const L = TEXT[lang];
     document.documentElement.lang = lang;
     applyTheme(theme);
@@ -361,13 +376,20 @@ export function startApp(): void {
     const d = data;
     const nowMs = Date.now();
     const nowTime = viennaTime(new Date(d.latest !== null && viennaDateKey(new Date(d.latest)) === today ? d.latest : nowMs));
-    leadEl.replaceChildren(
-      ...leadParagraphs({ view: d.route.view, key: d.route.key, rows: d.rows, totals: d.totals, lang, nowTime, todayKey: today }).map((p) =>
-        el('p', { class: 'big' }, ...partNodes(p)),
-      ),
+    const leadNodes = leadParagraphs({ view: d.route.view, key: d.route.key, rows: d.rows, totals: d.totals, lang, nowTime, todayKey: today }).map(
+      (p) => el('p', { class: 'big' }, ...partNodes(p)),
     );
+    // nur bei geändertem Text neu aufbauen: sonst liest der Screenreader (aria-live) jede Minute dasselbe vor
+    if (leadNodes.map((n) => n.textContent).join('') !== leadEl.textContent) {
+      keepFocus(leadEl, () => leadEl.replaceChildren(...leadNodes));
+    }
     renderLive();
+    // Rest der Seite: Fokus auf Legende und Erklär-Knöpfen bleibt über den Neuaufbau erhalten
+    keepFocus(main, () => renderRest(d, animate, today));
+  }
 
+  function renderRest(d: ViewData, animate: boolean, today: string): void {
+    const L = TEXT[lang];
     const model = chartModel(d);
     const empty = model.series.every((s) => s.data.every((v) => v === null));
     overlay.hidden = !empty;
