@@ -259,8 +259,10 @@ export function film(s: Schedule, time: number): FilmState {
   const freeAt = (x: number) => x > 4.8 && x < T.today - 1 && !(s.bestDrawn >= 0 && x > s.bestDrawn - 0.5 && x < s.bestOff + 2) && smooth(0.75, 2, Math.abs(dayAt(s, x + 0.7) - dayAt(s, Math.max(0, x - 0.7))) / 1.4) > 0.12;
   if (t - w0 < TAG_SHOW && freeAt(w0) && freeAt(Math.min(t, w0 + TAG_SHOW))) {
     const base = Math.floor(dayAt(s, w0));
+    // Verdeckt darf der Gipfel bis zum Ende der Anzeige nicht werden; mindestens zwölf Grate weit prüfen
+    const until = Math.max(dayAt(s, w0 + TAG_SHOW), base + 8);
     for (let d = Math.min(n - 2, base - 4); d >= Math.max(0, base - 9); d--) {
-      if ((s.input.energy(d) ?? 0) <= 0 || d === s.input.best || s.peaks[d].h < 1 || hiddenPeak(s, d, d + 12)) continue;
+      if ((s.input.energy(d) ?? 0) <= 0 || d === s.input.best || s.peaks[d].h < 1 || hiddenPeak(s, d, Math.max(until, d + 12))) continue;
       tag = { row: d, u: s.peaks[d].u, h: s.peaks[d].h * grown(day, d, s.peaks[d].u, fast) };
       break;
     }
