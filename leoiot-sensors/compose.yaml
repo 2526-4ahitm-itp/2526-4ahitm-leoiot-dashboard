@@ -27,6 +27,12 @@ services:
     ports:
       # Local only; the host nginx forwards /sensors/ to this port.
       - "127.0.0.1:${SENSORS_DASHBOARD_PORT:-8092}:8092"
+    env_file:
+      # SENSORS_CARETAKER_LOGIN, the login of the caretaker page (/sensors/caretaker/), lives in a
+      # file on vm23 outside the checkout. Without the file that page is closed to everyone; the
+      # rest of the dashboard does not need it.
+      - path: ${SENSORS_CARETAKER_ENV_FILE:-/home/solmqadmin/leoiot-host-secrets/sensors-caretaker.env}
+        required: false
     environment:
       # Read-only InfluxDB token, added by nginx to the queries; the browser never sees it.
       SENSORS_DASHBOARD_INFLUX_TOKEN: ${SENSORS_DASHBOARD_INFLUX_TOKEN:?SENSORS_DASHBOARD_INFLUX_TOKEN is not set; copy leoiot-sensors/.env.example to leoiot-sensors/.env and fill it in}
