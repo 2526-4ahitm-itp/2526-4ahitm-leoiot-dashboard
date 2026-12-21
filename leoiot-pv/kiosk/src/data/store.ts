@@ -17,7 +17,6 @@ export interface KioskState {
   weekStatus: Status;
   lastDataAt: number | null; // Messzeit des jüngsten Zählerstands
   livePower: { power: Power; t: number } | null;
-  liveConnected: boolean;
 }
 
 export const TODAY_MS = 60_000; // Abruf heute
@@ -38,7 +37,6 @@ export interface Kiosk {
   start(): void;
   stop(): void;
   handleLive(msg: LiveMessage): void;
-  setLiveConnected(connected: boolean): void;
 }
 
 export function createKiosk(deps: KioskDeps): Kiosk {
@@ -68,7 +66,6 @@ export function createKiosk(deps: KioskDeps): Kiosk {
     weekStatus: 'loading',
     lastDataAt: null,
     livePower: null,
-    liveConnected: false,
   };
 
   // Neues Zustandsobjekt bilden und Abonnenten benachrichtigen
@@ -202,10 +199,6 @@ export function createKiosk(deps: KioskDeps): Kiosk {
       }
       const r = recompute();
       update({ ...r, todayStatus: r.rows.length > 0 ? 'ok' : state.todayStatus });
-    },
-    setLiveConnected(connected) {
-      if (state.liveConnected === connected) return;
-      update({ liveConnected: connected });
     },
   };
 }

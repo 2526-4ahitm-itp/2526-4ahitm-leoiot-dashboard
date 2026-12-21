@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createKiosk, type Kiosk } from '../src/data/store';
 import { buildView } from '../src/data/view';
+import { fieldStates } from '../src/ui/fieldState';
 
 const fixture = (name: string): string =>
   readFileSync(new URL(`../../shared/tests/fixtures/${name}.csv`, import.meta.url), 'utf8');
@@ -97,6 +98,14 @@ describe('createKiosk', () => {
     expect(late.stale).toBe(true);
     expect(late.lastDataAt).toBe(Date.parse('2026-10-07T12:02:30Z'));
     expect(buildView(kiosk.getState(), Date.parse('2026-10-07T12:07:00Z')).stale).toBe(false);
+  });
+
+  it('zeigt keinen alten Mittelwert, wenn die Daten veraltet sind', async () => {
+    await boot('2026-10-07T12:03:00Z', ok('today-battery'));
+    const late = buildView(kiosk.getState(), Date.parse('2026-10-07T15:03:00Z'));
+    expect(late.stale).toBe(true);
+    expect(late.flow).toBeNull();
+    expect(fieldStates(kiosk.getState(), late).flow).toBe('nopower');
   });
 
   it('behält Daten bei Fehler nach Erfolg', async () => {
@@ -200,16 +209,6 @@ describe('createKiosk', () => {
     // 12:03:10 ersetzt den Stand desselben Fensters (12:02:30), 12:06:00 kommt dazu
     expect(kiosk.getState().rows.length).toBe(169);
     expect(view().today?.yield).toBe(751);
-  });
-
-  it('meldet setLiveConnected nur bei Änderung', async () => {
-    await boot('2026-10-07T12:03:00Z', ok('today-battery'));
-    const listener = vi.fn();
-    kiosk.subscribe(listener);
-    kiosk.setLiveConnected(true);
-    expect(listener).toHaveBeenCalledTimes(1);
-    kiosk.setLiveConnected(true);
-    expect(listener).toHaveBeenCalledTimes(1);
   });
 
   it('stop beendet alle Abrufe', async () => {
