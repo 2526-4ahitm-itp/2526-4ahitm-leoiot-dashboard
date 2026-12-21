@@ -3,3 +3,5 @@
 **/dist
 **/.env*
 collector
+dashboard
+kiosk2

@@ -1,15 +1,11 @@
 # platform-3d-route
 
-Continuation prompt for the reverse-proxy route of the new 3D building explorer. Planned 2026-10-28 by the 3D-Modell team (Paul Kreinecker, Jonas Leitner) together with the change `model3d-building-explorer`; read that change for the 3D app itself. Nothing of this is implemented yet.
+Continuation prompt for the reverse-proxy route of the new 3D building explorer. Planned 2026-10-28 by the 3D-Modell team (Paul Kreinecker, Jonas Leitner) together with the change `model3d-building-explorer`; read that change for the 3D app itself. The route `/3d/` is live; only the later iteration below is open.
 
 ## State
 
 - **Branch / change:** route merged with branch `feat/platform-3d-route`; no OpenSpec change. The 3D app is the change `model3d-building-explorer`.
-- **Next steps:**
-  1. Promote `main` to `release` (`AGENTS.md`, "Shipping"). The deployment starts the 3D container on `127.0.0.1:8091`.
-  2. Someone with access to vm23 copies `leoiot-platform/proxy/nginx.conf` to `/etc/nginx/sites-available/leoiot`, runs `nginx -t` and reloads nginx: it is not updated by the deployment (`operations.md`). Agents do not do this.
-- **Order:** the smoke route `/3d/` fails until both are done, so the deployment is marked failed if nginx is not applied first; the next deployment repeats the check. Applying nginx before the promotion avoids that: it does no harm while nothing listens on 8091, `/3d/` just answers 502.
-- **After that:** the later iteration below stays open; delete this prompt when it is done or dropped.
+- **Open:** the later iteration below; delete this prompt when it is done or dropped.
 
 ## Later iteration (not now): `/` opens the new 3D app
 

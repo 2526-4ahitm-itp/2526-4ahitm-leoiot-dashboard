@@ -6,8 +6,8 @@ import { smoothPower } from './chartData';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
-/** Grundlast: 00:00 bis 04:00 sind 48 Fenster zu 5 Minuten. */
-export const BASE_LOAD_SLOTS = 48;
+/** Grundlast: Fenster von 00:00 bis 04:00 Wiener Zeit. */
+const BASE_LOAD_END = '04:00';
 
 /** Netzleistung in kW (positiv = Bezug) zu einem Zeitpunkt; null = Lücke. */
 export interface GridPoint {
@@ -73,10 +73,13 @@ export function dayPeaks(power: PowerPoint[], grid: GridPoint[], slots: number, 
   const load = smoothPower(bin(power.map((p) => ({ t: p.t, v: p.consumption })), slots, startMs, nowSlot));
   const draw = smoothPower(bin(grid.map((p) => ({ t: p.t, v: p.grid === null ? null : Math.max(0, p.grid) })), slots, startMs, nowSlot));
 
-  // Grundlast: bei heute nur die abgeschlossenen Fenster seit Mitternacht
-  const upTo = Math.min(BASE_LOAD_SLOTS, slots, nowSlot === null ? slots : Math.max(0, nowSlot));
+  // Grundlast: Fenster bis 04:00 nach der Uhr (an Umstellungstagen 36 bzw. 60 statt 48)
+  let baseSlots = 0;
+  while (baseSlots < slots && viennaTime(new Date(startMs + baseSlots * SLOT_MS)) < BASE_LOAD_END) baseSlots++;
+  // bei heute nur die abgeschlossenen Fenster seit Mitternacht
+  const upTo = Math.min(baseSlots, nowSlot === null ? slots : Math.max(0, nowSlot));
   const used = load.slice(0, upTo).filter((v): v is number => v !== null);
-  const partial = nowSlot !== null && nowSlot < BASE_LOAD_SLOTS;
+  const partial = nowSlot !== null && nowSlot < baseSlots;
   return {
     prodPeak: highest(prod, startMs),
     gridPeak: highest(draw, startMs),

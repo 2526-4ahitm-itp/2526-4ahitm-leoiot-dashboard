@@ -65,26 +65,49 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
 
   let mountains: THREE.Mesh | null = null;
   let heightTex: THREE.DataTexture | null = null;
+  let heightData: Uint16Array | null = null; // Daten der Höhentextur, bleiben bei gleicher Tageszahl in Gebrauch
+  let lastRows = -1;
 
   function setLandscape(grid: Float32Array, days: number): void {
     const rows = days + PAD * 2;
+    const half = Uint16Array.from(grid, (x) => THREE.DataUtils.toHalfFloat(x));
+    // Gleich viele Tage: Netz und Shader bleiben, nur die Höhen werden neu geschrieben.
+    // Neu gebaut wird nur, wenn ein Tag dazukommt oder wegfällt (höchstens einmal am Tag).
+    if (heightTex && heightData && rows === lastRows) {
+      heightData.set(half);
+      heightTex.needsUpdate = true;
+      return;
+    }
+    lastRows = rows;
     heightTex?.dispose();
-    heightTex = new THREE.DataTexture(Uint16Array.from(grid, (x) => THREE.DataUtils.toHalfFloat(x)), COLS, rows, THREE.RedFormat, THREE.HalfFloatType);
+    heightData = half;
+    heightTex = new THREE.DataTexture(half, COLS, rows, THREE.RedFormat, THREE.HalfFloatType);
     heightTex.magFilter = heightTex.minFilter = THREE.LinearFilter;
     heightTex.needsUpdate = true;
     uniforms.uH.value = heightTex;
-    // Drei Punkte je Fenster entlang des Grats, damit die Kante weich wird
-    const cols = (COLS - 1) * 3 + 1;
-    const position = new Float32Array(rows * cols * 3), aRow = new Float32Array(rows * cols), aU = new Float32Array(rows * cols);
+    // Je Tag vier Reihen von Punkten: Tal und Kamm der Rückseite, Kamm und Tal der Vorderseite (design D13).
+    // Kamm und Tal sind doppelt, damit jede Fläche eigene Normalen hat und der Kamm scharf bleibt.
+    const cols = (COLS - 1) * 2 + 1;
+    const sides: [number, number][] = [[-1, 1], [-1, 0], [1, 0], [1, 1]];
+    const vrows = rows * sides.length;
+    const position = new Float32Array(vrows * cols * 3), aDay = new Float32Array(vrows * cols), aSide = new Float32Array(vrows * cols);
+    const aEdge = new Float32Array(vrows * cols), aU = new Float32Array(vrows * cols);
     const index: number[] = [];
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-      const i = r * cols + c, u = c / (cols - 1);
-      position[i * 3] = xOfU(u); position[i * 3 + 2] = zOf(r - PAD); aRow[i] = r - PAD; aU[i] = u;
-      if (r < rows - 1 && c < cols - 1) index.push(i, i + cols, i + 1, i + 1, i + cols, i + cols + 1);
-    }
+    for (let r = 0; r < rows; r++) sides.forEach(([sd, edge], k) => {
+      const vr = r * sides.length + k, day = r - PAD;
+      for (let c = 0; c < cols; c++) {
+        const i = vr * cols + c, u = c / (cols - 1);
+        position[i * 3] = xOfU(u); position[i * 3 + 2] = zOf(day + sd * 0.5 * edge);
+        aDay[i] = day; aSide[i] = sd; aEdge[i] = edge; aU[i] = u;
+        // Flächen nur zwischen Reihe 0–1 (Rückseite) und 2–3 (Vorderseite)
+        if (k % 2 === 0 && c < cols - 1) index.push(i, i + cols, i + 1, i + 1, i + cols, i + cols + 1);
+      }
+    });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geo.setAttribute('aRow', new THREE.BufferAttribute(aRow, 1));
+    geo.setAttribute('aDay', new THREE.BufferAttribute(aDay, 1));
+    geo.setAttribute('aSide', new THREE.BufferAttribute(aSide, 1));
+    geo.setAttribute('aEdge', new THREE.BufferAttribute(aEdge, 1));
     geo.setAttribute('aU', new THREE.BufferAttribute(aU, 1));
     geo.setIndex(index);
     if (mountains) { scene.remove(mountains); mountains.geometry.dispose(); (mountains.material as THREE.Material).dispose(); }

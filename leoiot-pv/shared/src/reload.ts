@@ -1,5 +1,5 @@
-// Nächtliches Neuladen, damit ein neuer Stand nach einem Deploy ankommt.
-import { dayRange } from '@leoiot-pv/shared/time';
+// Nächtliches Neuladen der Kiosks, damit ein neuer Stand nach einem Deploy ankommt.
+import { dayRange } from './time';
 
 export const RELOAD_AFTER_MIDNIGHT_MS = 3.5 * 60 * 60_000; // 03:30 Wiener Zeit
 export const RELOAD_RETRY_MS = 10 * 60_000;
@@ -12,10 +12,10 @@ export function msUntilReload(now: Date): number {
   return day.end.getTime() + RELOAD_AFTER_MIDNIGHT_MS - now.getTime();
 }
 
-/** Lädt die Seite jede Nacht neu, aber nur, wenn der Server antwortet. */
-export function scheduleNightlyReload(): void {
+/** Lädt die Seite jede Nacht neu, aber nur, wenn der Server unter `base` antwortet. */
+export function scheduleNightlyReload(base: string): void {
   const tryReload = (): void => {
-    fetch(import.meta.env.BASE_URL, { cache: 'no-store', signal: AbortSignal.timeout(10000) })
+    fetch(base, { cache: 'no-store', signal: AbortSignal.timeout(10000) })
       .then((response) => {
         if (response.ok) location.reload();
         else setTimeout(tryReload, RELOAD_RETRY_MS);

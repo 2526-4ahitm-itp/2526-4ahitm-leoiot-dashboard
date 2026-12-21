@@ -41,6 +41,16 @@ describe('Landschaft aus den Messwerten', () => {
     for (let c = 0; c < COLS; c++) if (!Number.isNaN(ok[c])) expect(Math.abs(back[c] - ok[c])).toBeLessThan(peak * 0.01);
   });
 
+  it('zeigt keine einsame Spitze, wenn der Zähler vor einer Lücke auf einmal nachholt', () => {
+    const y = fixtureYear();
+    // 22.10.: um 19:20 Uhr ein Sprung zwischen lauter Nullen, danach keine Stände mehr; 07.07.: zwei Sprünge vor einer Lücke
+    const oct = y.days.find((d) => d.key === '2026-10-22')!;
+    expect(Math.max(...[...oct.power].filter((v) => !Number.isNaN(v)).slice(-12))).toBeLessThan(5);
+    const jul = y.days.find((d) => d.key === '2026-07-07')!;
+    expect(Math.max(...[...jul.power].filter((v) => !Number.isNaN(v)))).toBeLessThan(200);
+    expect(y.maxPower).toBeLessThan(200);
+  });
+
   it('lässt einen Tag ohne Messwerte als Lücke, nicht als null', () => {
     const y = buildYear(syntheticPoints('2026-06-01', 5, () => 10, [2]), '2026-06-01', '2026-06-05');
     expect(y.days[2].energy).toBeNull();
@@ -63,5 +73,25 @@ describe('Landschaft aus den Messwerten', () => {
     const late = pts.map((p) => (p.t >= Date.parse('2026-06-02T00:00:00+02:00') && p.t < Date.parse('2026-06-02T00:10:00+02:00') ? { ...p, value: lastOfDay1 } : p));
     const y = buildYear(late, '2026-06-01', '2026-06-02');
     expect(y.days[1].energy).toBeCloseTo(y.days[0].energy!, 1);
+  });
+
+  it('legt die Fenster auch an den Tagen der Zeitumstellung auf Wiener Uhrzeit', () => {
+    // Ab 12:00 Wiener Zeit wächst der Zähler gleichmäßig; das erste Fenster mit Leistung ist 11:50 (Mitte ± 15 min)
+    const day = (key: string, noonIso: string) => {
+      const start = Date.parse(key + 'T00:00:00Z') - 3 * 3_600_000, noon = Date.parse(noonIso);
+      const pts: YieldPoint[] = [];
+      for (let t = start; t < start + 30 * 3_600_000; t += 10 * 60_000) pts.push({ t, value: Math.max(0, ((t - noon) / 3_600_000) * 10) });
+      const power = buildYear(pts, key, key).days[0].power;
+      return power.findIndex((v) => v > 0);
+    };
+    expect(day('2026-03-29', '2026-03-29T12:00:00+02:00')).toBe(colOf(11, 50));
+    expect(day('2026-10-25', '2026-10-25T12:00:00+01:00')).toBe(colOf(11, 50));
+    expect(day('2026-06-01', '2026-06-01T12:00:00+02:00')).toBe(colOf(11, 50));
+    // Im echten Jahr beginnt der Grat am 25.10. etwa zur selben Uhrzeit wie am 26.10. (beide Winterzeit)
+    // und deutlich früher als am 24.10. (noch Sommerzeit)
+    const y = fixtureYear();
+    const first = (key: string) => y.days.find((d) => d.key === key)!.power.findIndex((v) => v > 0.5);
+    expect(Math.abs(first('2026-10-25') - first('2026-10-26'))).toBeLessThanOrEqual(3);
+    expect(first('2026-10-24') - first('2026-10-25')).toBeGreaterThanOrEqual(3);
   });
 });

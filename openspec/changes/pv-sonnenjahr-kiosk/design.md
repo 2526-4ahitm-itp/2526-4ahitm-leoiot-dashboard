@@ -39,7 +39,7 @@ The look depends on three custom shaders the prototype proved: the sky with the 
 
 - Year: `daily_yield` of the last 365 Vienna days, last value per 10-minute window (`window(every: 10m)`, `last()`), as `todayQuery` does with 5 minutes. About 52 000 points, read once at start and after the nightly reload (03:30, as the main kiosk does).
 - Today: the same at 10-minute resolution for today only, every five minutes.
-- Lifetime: last `total_yield` once a minute; between those the live channel's `totalYield` of the daily totals message.
+- Lifetime: last `total_yield` once a minute.
 - Live power: `pv_power_kw` from `/kiosk2/ws` through `createLiveClient` in `shared`.
 
 Power per window = increase of the stored production over the 30 minutes around the window, divided by half an hour (the cloud writes `daily_yield` only about every 20 minutes, found in the real data on 2026-11-03); a reading below the day's highest value so far is skipped; the day-change and step-back rules are the ones in `shared/influx.ts` (`monotoneRows`, `validRows`) and are reused, not rewritten. A window without a point is missing (spec "Missing readings"); a day without any point is a gap. The film starts with the first day that has a day curve (production above 0.5 kWh and readings for at least half of the windows), because the point of light explains the landscape on that day.
@@ -48,7 +48,7 @@ Power per window = increase of the stored production over the 30 minutes around 
 
 ### D4. Grid of the landscape
 
-One row per day, one column per 10-minute window between 04:00 and 20:40 (100 columns), interpolated to 300 vertices along the ridge. The prototype smooths lightly across neighbouring minutes and days; the same weights are kept (0.9 own day, 0.05 each neighbour). Heights are normalised by the highest window power of the loaded year, so a ridge's height compares across all days (spec "same height scale"). The grid is a half-float texture, sampled by the terrain and the shadows.
+One row per day, one column per 10-minute window between 04:00 and 20:40 (100 columns), with two vertices per window along the ridge (D13). Within a day the windows are smoothed lightly (1-2-1); across days there is no smoothing since 2026-11-24 (D13). Heights are normalised by the highest window power of the loaded year, so a ridge's height compares across all days (spec "same height scale"). The grid is a half-float texture, sampled by the terrain and the shadows.
 
 ### D5. The film is a pure function of time and data
 
@@ -83,6 +83,18 @@ Rendering starts at device pixel ratio 1. When fewer than 40 frames per second a
 ### D12. Verification through stills at fixed times
 
 `?t=<seconds>` renders one still and stops; `?audit` runs the logic without rendering. Fixed times for screenshots: 2, 6.5, 12, 18, 29, 42, 52, 60, 66, 79, 86, 91, 97.5 s, at 1280 × 720 and 1920 × 1080, and 66 s with the evening. A fixture with a year of real readings (anonymous, no credentials) is stored with the tests so that the stills are repeatable.
+
+### D13. Every day a distinct ridge (2026-11-24)
+
+People who watched the live film found the mountains mushy: one continuous surface over all days, smoothed across days, lit from behind, so the front faces were almost black and nobody could tell where one day ended and the next began. Four testers (a parent, a student, the PV teacher, a motion designer) were shown twelve live stills; all four named this first.
+
+Each day is now its own ridge: a crest at the day's row and a valley half a row away, at 0.42 × the lower of the two neighbouring crests, so neighbouring ridges meet without a step. The mesh has four vertex rows per day (valley and crest of the back face, crest and valley of the front face) so that each face has its own normal and the crest stays sharp; two vertices per 10-minute window along the ridge. Each crest carries a thin warm line (width from `fwidth` of the crest-to-valley coordinate), stronger near the camera and finer far away, which fades where ridges lie too densely on screen. Faces run from lighter at the crest to darker and misty in the valley; haze with distance starts closer, so farther ridges are lighter than nearer ones. Brighter ambient and base colour, a lower fog edge and harder shadow edges keep the shape readable without changing the light "Morgenglut" (D8).
+
+A window at the edge of a gap that is more than 1.5 × its neighbours on the other side (+5 kW) counts as missing: the counter sometimes catches up in one step before or after a gap, which drew a lone cone (22 October 2026, 19:20, 106 kW between zeros).
+
+*Not taken from the testers*: an explanatory first sentence ("every day a mountain") and a kW scale; the spec rules out explaining sentences, and Daniel rejected explanation texts on 2026-11-02.
+
+*Trade-off*: about 2.7 × the vertices of before (four rows per day and two per window, instead of one row per day and three per window). D11 still lowers pixel ratio and shadows on slow devices; the effect on the TV is part of the acceptance on the real screen.
 
 ## Risks / Trade-offs
 

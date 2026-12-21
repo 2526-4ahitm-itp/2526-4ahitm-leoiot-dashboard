@@ -48,7 +48,3 @@ Specs: `openspec/specs/platform/broker/` and `openspec/specs/platform/data-contr
    Without `-c` for every further account. On vm23 the file was taken over from the former `legacy/config/pwfile`.
 2. Copy `broker/acl.example` to `broker/acl` and give every account of `pwfile` a block. An account without a block can connect but neither publish nor subscribe.
 3. Make both files readable for the broker (`chmod 644`): the container mounts `broker/` read-only and runs as user `mosquitto`.
-
-## Tech stack and scaffolding
-
-The tech stack and the project scaffolding are decided in this sub-project's own first OpenSpec change (`platform-…`). Nothing is set up here yet.

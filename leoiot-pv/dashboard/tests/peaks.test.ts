@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { PowerPoint } from '@leoiot-pv/shared/influx';
-import { SLOT_MS } from '@leoiot-pv/shared/time';
+import { SLOT_MS, viennaDayStart } from '@leoiot-pv/shared/time';
 import { kw } from '../src/core/i18n';
 import { dayPeaks, gridSeries, type GridPoint } from '../src/core/peaks';
 
@@ -70,6 +70,20 @@ describe('dayPeaks', () => {
   it('heute nach 04:00 ist die Grundlast vollständig', () => {
     const { power, grid } = build(series(0), series(25), series(0));
     expect(dayPeaks(power, grid, SLOTS, START, slotOf('14:00')).baseLoad).toEqual({ kw: 25, partial: false });
+  });
+
+  it('Umstellungstage: Grundlast immer 00:00 bis 04:00 nach der Uhr (36 bzw. 60 Fenster)', () => {
+    // bis einschließlich des ersten Fensters ab 04:00 10 kW (wegen des 15-Minuten-Mittels), danach 100 kW
+    const day = (startMs: number, slots: number, baseSlots: number): PowerPoint[] =>
+      Array.from({ length: slots }, (_, i) => ({ t: startMs + i * SLOT_MS + 1000, production: 0, consumption: i <= baseSlots ? 10 : 100 }));
+    const spring = viennaDayStart('2026-03-29').getTime(); // 276 Fenster
+    expect(dayPeaks(day(spring, 276, 36), [], 276, spring, null).baseLoad?.kw).toBeCloseTo(10);
+    expect(dayPeaks(day(spring, 276, 36), [], 276, spring, 36).baseLoad?.partial).toBe(false);
+    expect(dayPeaks(day(spring, 276, 36), [], 276, spring, 35).baseLoad?.partial).toBe(true);
+    const autumn = viennaDayStart('2026-10-25').getTime(); // 300 Fenster
+    expect(dayPeaks(day(autumn, 300, 60), [], 300, autumn, null).baseLoad?.kw).toBeCloseTo(10);
+    expect(dayPeaks(day(autumn, 300, 60), [], 300, autumn, 59).baseLoad?.partial).toBe(true);
+    expect(dayPeaks(day(autumn, 300, 60), [], 300, autumn, 60).baseLoad?.partial).toBe(false);
   });
 
   it('Lücken zählen nie, fehlende Reihen ergeben null', () => {

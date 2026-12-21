@@ -77,7 +77,13 @@ describe('Broker-Adapter', () => {
     expect(client.published).toEqual([
       { topic: 'leoenergy/solax_pv/overall_inverter', payload: '{"a":1}', options: { qos: 0, retain: true } },
     ]);
-    expect(seen).toEqual({ url: 'mqtt://fake:1883', username: 'u', password: 'p', reconnectPeriod: 5000 });
+    expect(seen).toEqual({
+      url: 'mqtt://fake:1883',
+      username: 'u',
+      password: 'p',
+      reconnectPeriod: 5000,
+      reconnectOnConnackError: true,
+    });
   });
 
   it('wirft nicht, wenn der Broker nicht erreichbar ist', () => {

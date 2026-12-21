@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { loadDayCurve, loadDayTotals, loadDayTotalsByMonth, loadEarliest } from '../src/data/queries';
+import { loadDayCurve, loadDayTotals, loadDayTotalsByMonth, loadEarliest, loadLatest } from '../src/data/queries';
 
 const fixture = (name: string): string =>
   readFileSync(new URL(`../../shared/tests/fixtures/${name}.csv`, import.meta.url), 'utf8');
@@ -76,6 +76,26 @@ describe('loadEarliest', () => {
   });
   it('leere Antwort ergibt null', async () => {
     expect(await loadEarliest(async () => '')).toBeNull();
+  });
+});
+
+describe('loadLatest', () => {
+  it('jüngster Wert der letzten sieben Tage: Abfrage und Zeitpunkt', async () => {
+    const csv = [
+      ',result,table,_time,_value,_field',
+      ',_result,0,2026-10-07T10:15:00Z,12.4,daily_yield',
+      '',
+    ].join('\n');
+    const query = vi.fn(async (_flux: string) => csv);
+    const now = Date.parse('2026-10-07T10:17:00Z');
+    expect(await loadLatest(query, now)).toBe(Date.parse('2026-10-07T10:15:00Z'));
+    const flux = query.mock.calls[0][0];
+    expect(flux).toContain('range(start: 2026-09-30T10:17:00.000Z)');
+    expect(flux).toContain('sort(columns: ["_time"], desc: true)');
+    expect(flux).toContain('limit(n: 1)');
+  });
+  it('leere Antwort ergibt null', async () => {
+    expect(await loadLatest(async () => '', Date.parse('2026-10-07T10:17:00Z'))).toBeNull();
   });
 });
 

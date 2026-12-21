@@ -22,7 +22,7 @@ describe('keyFigures', () => {
     const f = keyFigures(dayRows(days, byDay, '2026-10-07'));
     expect(f.completeness).toEqual({ percent: 29, complete: 9, past: 31, includesToday: false });
     expect(TEXT.de.completenessValue(pct(0.29, 'de'), 9, 31)).toBe('29 % (9 von 31 Tagen)');
-    expect(f.bestProd).toEqual({ key: '2026-08-09', value: 190, today: false });
+    expect(f.bestProd).toEqual({ key: '2026-08-09', value: 190 });
     expect(f.worstProd?.key).toBe('2026-08-01');
     expect(f.maxCons?.key).toBe('2026-08-09');
     expect(f.maxImp?.key).toBe('2026-08-09');
@@ -36,9 +36,9 @@ describe('keyFigures', () => {
     const byDay = { '2026-10-05': full(50, 5, 80), '2026-10-06': full(60, 6, 90), '2026-10-07': full(6.6, 2, 40) };
     const f = keyFigures(dayRows(days, byDay, '2026-10-07'));
     expect(f.completeness).toEqual({ percent: 100, complete: 3, past: 3, includesToday: true });
-    expect(f.worstProd).toEqual({ key: '2026-10-05', value: 50, today: false });
+    expect(f.worstProd).toEqual({ key: '2026-10-05', value: 50 });
     expect(f.bestProd?.key).toBe('2026-10-06');
-    expect(f.meanProd).toEqual({ value: 55, days: 2, includesToday: false });
+    expect(f.meanProd).toEqual({ value: 55, days: 2 });
   });
 
   it('Tage ohne Daten sind nie der schwächste Tag und senken den Mittelwert nicht', () => {
@@ -46,7 +46,7 @@ describe('keyFigures', () => {
     const byDay = { '2026-09-14': full(100, 1, 150), '2026-09-17': full(300, 3, 350) };
     const f = keyFigures(dayRows(days, byDay, '2026-10-07'));
     expect(f.worstProd?.key).toBe('2026-09-14');
-    expect(f.meanProd).toEqual({ value: 200, days: 2, includesToday: false });
+    expect(f.meanProd).toEqual({ value: 200, days: 2 });
     expect(f.completeness).toEqual({ percent: 50, complete: 2, past: 4, includesToday: false });
   });
 
