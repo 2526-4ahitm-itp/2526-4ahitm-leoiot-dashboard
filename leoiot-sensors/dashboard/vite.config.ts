@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 // Development: the page is served by Vite at http://localhost:8092/sensors/ and reaches the
@@ -28,6 +29,17 @@ export default defineConfig({
   preview: { port: 8092, strictPort: true, proxy },
   // ECharts (SVG renderer, line chart) alone is about 550 kB minified; it and the MQTT client are
   // loaded as separate files after the first paint.
-  build: { outDir: 'dist', target: 'es2022', chunkSizeWarningLimit: 700 },
+  // Two pages: the dashboard and the caretaker page (`caretaker/`, a path of its own so that nginx can protect it).
+  build: {
+    outDir: 'dist',
+    target: 'es2022',
+    chunkSizeWarningLimit: 700,
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        caretaker: resolve(__dirname, 'caretaker/index.html'),
+      },
+    },
+  },
   test: { environment: 'node', include: ['tests/**/*.test.ts'] },
 });

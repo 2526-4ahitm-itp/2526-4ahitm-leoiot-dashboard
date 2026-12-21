@@ -7,7 +7,7 @@ Describes the page for the school's facility manager: the list of rooms that nee
 ## ADDED Requirements
 
 ### Requirement: The caretaker page is a list of exceptions
-The system SHALL offer a page at `/sensors/caretaker/` that lists the rooms of the whole building that need attention, in these groups and in this order: window probably open, too cold or too warm, stayed warm while empty, no statement possible. Groups without an entry SHALL be left out. Each entry SHALL name the room as on its door sign and its floor, say what was found in words, and lead to the page of that room. Within a group, entries SHALL be ordered by floor in building order and then by room. A room MAY appear in more than one group. The page SHALL say how many rooms were judged and until when its readings reach.
+The system SHALL offer a page at `/sensors/caretaker/` that lists the rooms of the whole building that need attention, in these groups and in this order: window probably open, too cold or too warm, stayed warm while empty, no statement possible. Groups without an entry SHALL be left out. Each entry SHALL name the room as on its door sign and its floor, say what was found in words, and lead to the page of that room. Within a group, entries SHALL be ordered by floor in building order and then by room. A room MAY appear in more than one group. The page SHALL say how many rooms were judged and until when its readings reach. A group with more than ten entries SHALL show its number and open its entries on request; the window group SHALL always show all of them.
 
 #### Scenario: Two rooms need attention
 - **WHEN** 107 rooms are measured, a window is probably open in `105` and the box in `E10` has been silent for three hours
@@ -16,6 +16,10 @@ The system SHALL offer a page at `/sensors/caretaker/` that lists the rooms of t
 #### Scenario: Nothing to do
 - **WHEN** no room fulfils any rule
 - **THEN** the page says that nothing was found and how many rooms were checked, and does not claim that all windows are closed
+
+#### Scenario: Whole building stays warm at the weekend
+- **WHEN** a window is probably open in `105` and 90 rooms stayed warm while empty
+- **THEN** `105` is shown at once, and the group of the 90 rooms shows its number and opens its entries on request
 
 #### Scenario: Opening a room
 - **WHEN** the facility manager selects the entry of room `105`
@@ -80,11 +84,15 @@ A room SHALL be listed as "stayed warm while empty" when its CO₂ has stayed wi
 - **THEN** it is not listed
 
 ### Requirement: Rooms without current readings are never called fine
-A room that sent readings in the last 30 days but none in the last 30 minutes SHALL be listed under "no statement possible" with the time of its last reading, and SHALL NOT be counted as checked. A room that was listed as "window probably open" when its readings stopped SHALL stay in the window group, marked with the time of its last reading.
+A room that sent readings in the last 30 days but in the last 30 minutes not both a CO₂ value and a temperature SHALL be listed under "no statement possible" with the time of its last complete reading, and SHALL NOT be counted as checked. A room that was listed as "window probably open" when its readings stopped SHALL stay in the window group, marked with the time of its last reading.
 
 #### Scenario: Box silent
 - **WHEN** the last reading of room `118` is three hours old
 - **THEN** `118` is listed under "no statement possible" with the time of that reading
+
+#### Scenario: Only the CO₂ sensor fails
+- **WHEN** the box in room `118` has sent temperatures but no CO₂ value for two hours
+- **THEN** `118` is listed under "no statement possible" with the time of its last CO₂ value, and is not counted as checked
 
 #### Scenario: Box fails while the window is open
 - **WHEN** room `105` is listed as "window probably open" and its box stops sending at 23:00
