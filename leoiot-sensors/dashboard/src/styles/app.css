@@ -345,3 +345,52 @@ body:has(> .kiosk:not([hidden])) { height: 100vh; min-height: 0; overflow: hidde
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Caretaker page (/sensors/caretaker/): one flat panel with a list of exceptions. Order and words
+   carry the meaning, so nothing here uses colour for a state. The global `main` rule (grid, padding)
+   is kept; the width is limited by .ct-main. */
+.ct-main { max-width: 900px; }
+.ct-panel { min-width: 0; background: var(--panel); border-radius: var(--r-panel); padding: 24px 32px 28px; }
+.ct-panel h1 { font-size: 24px; line-height: 1.2; font-weight: 700; }
+.ct-summary { margin-top: 12px; font-size: 17px; line-height: 1.4; color: var(--ink); }
+.ct-summary[data-tone='clear'] .ct-lead { font-size: 20px; font-weight: 700; }
+.ct-line { margin-top: 6px; font-size: 14px; line-height: 1.4; color: var(--ink-3); }
+.ct-line[data-tone='failed'] { color: var(--ink); font-weight: 700; }
+.ct-group { margin-top: 28px; }
+.ct-group h2 { font-size: 17px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.ct-count { font-weight: 400; color: var(--ink-3); }
+.ct-hint { margin-top: 4px; font-size: 14px; line-height: 1.4; color: var(--ink-2); max-width: 68ch; }
+.ct-group ul { list-style: none; padding: 0; margin-top: 10px; border-top: 1px solid var(--line); }
+.ct-group li { border-bottom: 1px solid var(--line); }
+.ct-fold { margin-top: 10px; }
+.ct-fold summary { display: flex; align-items: center; min-height: 44px; width: fit-content; padding: 0 14px; border: 1px solid var(--line-ctl); border-radius: var(--r-ctl); font-size: 15px; cursor: pointer; list-style: none; }
+.ct-fold summary::-webkit-details-marker { display: none; }
+.ct-fold summary:hover { background: var(--ground); }
+.ct-row { display: grid; grid-template-columns: minmax(96px, 168px) minmax(0, 1fr) auto; align-items: center; column-gap: 16px; min-height: 44px; padding: 10px 8px; margin: 0 -8px; color: inherit; text-decoration: none; transition: background-color var(--dur) var(--ease); }
+.ct-row:hover { background: var(--ground); }
+.ct-row:focus-visible { outline-offset: -2px; border-radius: var(--r-ctl); }
+.ct-room { min-width: 0; }
+.ct-id { display: block; font-size: 17px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.ct-floor { display: block; font-size: 14px; line-height: 1.3; color: var(--ink-3); }
+.ct-finding { min-width: 0; font-size: 16px; line-height: 1.35; }
+.ct-ev { text-align: right; white-space: nowrap; }
+.ct-ev-main { display: block; font-size: 16px; font-weight: 700; line-height: 1.35; }
+.ct-ev-sub { display: block; font-size: 13px; line-height: 1.35; color: var(--ink-3); }
+.ct-ev-main:empty, .ct-ev-sub:empty { display: none; }
+.ct-notes { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ct-notes p { font-size: 14px; line-height: 1.4; color: var(--ink-2); max-width: 68ch; }
+.ct-notes p + p { margin-top: 6px; }
+@media (max-width: 640px) {
+  .ct-bar { gap: 10px; }
+  .ct-panel { padding: 20px 16px 24px; }
+  .ct-row { grid-template-columns: minmax(0, 1fr); row-gap: 2px; padding: 10px 8px; }
+  .ct-room { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .ct-ev { text-align: left; white-space: normal; }
+  .ct-ev-main, .ct-ev-sub { display: inline; }
+  .ct-ev-sub::before { content: ' · '; }
+  .ct-ev-main:empty + .sr-only + .ct-ev-sub::before { content: ''; }
+}
+/* Very narrow phones: the title below says which page this is, the header stays on one line. */
+@media (max-width: 420px) {
+  .ct-bar #brandSub { display: none; }
+}

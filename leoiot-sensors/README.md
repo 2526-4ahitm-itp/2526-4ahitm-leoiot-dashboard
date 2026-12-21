@@ -44,6 +44,32 @@ chromium --kiosk --noerrdialogs --disable-infobars https://vm23.htl-leonding.ac.
 
 Set the TV to 1920 × 1080 (other landscape sizes scale), switch off its overscan or picture-size "zoom" so that the edges are not cut off, and disable the screen saver and screen blanking of the computer.
 
+## Caretaker page
+
+`https://vm23.htl-leonding.ac.at/sensors/caretaker/` ("Hausdienst") lists the rooms the facility manager should look at: windows that are probably open, rooms that are too cold or too warm, rooms that stay warm although they are empty, and boxes that send nothing. It needs a login. It is not linked from the public pages. The rules are in `dashboard/src/core/caretaker.ts`, with all limits as constants at the top.
+
+The login is one line `name:hash` in the variable `SENSORS_CARETAKER_LOGIN`. On vm23 it comes from the file named by `SENSORS_CARETAKER_ENV_FILE` in `compose.yaml` (default `/home/solmqadmin/leoiot-host-secrets/sensors-caretaker.env`), outside the checkout. Without it the page refuses everyone; the rest of the dashboard is not affected.
+
+To set or change the password, make a hash on vm23 (it asks for the password and does not show it):
+
+```bash
+openssl passwd -6
+```
+
+Put it into the file, in single quotes so that the `$` signs survive, and make the file readable for its owner only (`chmod 600`):
+
+```
+SENSORS_CARETAKER_LOGIN='hausdienst:<hash>'
+```
+
+Then recreate the container in `leoiot-sensors/` (a plain restart keeps the old value):
+
+```bash
+docker compose up -d dashboard
+```
+
+Choose a long password: nginx does not limit the number of attempts. The login protects the list only. The readings behind it can be queried without a login, as before.
+
 ## Dependency rule
 
 This sub-project may depend only on the interfaces specified in the `platform` spec group (`openspec/specs/platform/`). It must not import, copy or mount anything from `legacy/` or from a sibling sub-project. Legacy logic is re-specified and re-implemented, never referenced.

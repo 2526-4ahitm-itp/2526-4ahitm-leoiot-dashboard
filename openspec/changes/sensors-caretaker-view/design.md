@@ -44,7 +44,7 @@
 
 **D4. A page of its own.** `caretaker/index.html` as a second Vite input, so that nginx can protect a path; a query parameter like `?kiosk` cannot be protected separately. It shares tokens, i18n, formatting and the query client with the other views. Order and wording carry the meaning; colour follows `DESIGN.md`. An entry is one link with room, finding and evidence, at least 44 px high.
 
-**D5. Login with HTTP Basic in the container's nginx.** `location /sensors/caretaker/` with `auth_basic`; the platform proxy already ends TLS and passes the header on. The user name and hash come from an optional `env_file` outside the checkout, like the collector's; the start script writes them to the file nginx reads. If the variable is empty, no file is written and nginx answers 403.
+**D5. Login with HTTP Basic in the container's nginx.** `location /sensors/caretaker/` with `auth_basic`; the platform proxy already ends TLS and passes the header on. The user name and hash come from an optional `env_file` outside the checkout, like the collector's; the start script writes them to the file nginx reads. If the variable is empty or not of the form `name:hash`, no file is written: nginx still asks for a login (401) and refuses every one (403). The start script has to be executable, otherwise the nginx image skips it; it was not until this change.
 - *What it protects:* the ready-made list of rooms with an open window. *What it does not:* the readings. Someone with technical knowledge can apply the rule to `/sensors/api/query`. Closing that would take the room climate away from students and teachers, against the purpose of the dashboard.
 - *Alternative: school accounts.* Better for several people, but needs an identity service nobody runs for LeoIoT.
 - *Alternative: no login.* Rejected: a public list of open windows in empty rooms is an invitation.
@@ -58,12 +58,12 @@
 - [The box hangs next to the window and exaggerates the fall: 22 to 16 °C and back to 20 °C within an hour on 10 December] → the rule uses the fall, not the absolute value; note the position of each box when more are installed.
 - [Gaps during lessons put room 105 under "no statement possible" on many mornings] → correct and useful; the cause is handled in the box firmware, not here.
 - [Rooms warmed by the sun or by neighbours are listed as "stayed warm"] → worded as a hint to check, not as a fault.
-- [One shared password] → acceptable for one page that only shows; it can be changed on vm23 without a release, by restarting the container.
+- [One shared password] → acceptable for one page that only shows; it can be changed on vm23 without a release, by recreating the container (`docker compose up -d dashboard`; a plain restart keeps the old value).
 
 ## Migration Plan
 
-1. Release the page without a login set up: it answers 403, everything else is unchanged.
-2. Elias Pointinger creates the login file on vm23 and restarts the dashboard container.
+1. Release the page without a login set up: it refuses everyone, everything else is unchanged.
+2. Elias Pointinger creates the login file on vm23 and recreates the dashboard container.
 3. Rollback: empty the variable (page closed) or revert the merge. No stored data is involved.
 
 ## Open Questions

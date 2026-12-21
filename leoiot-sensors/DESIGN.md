@@ -296,6 +296,16 @@ A full-screen view for a landscape TV in a corridor, designed for 1920 × 1080 a
 - **Footer:** the floors as words; the current one in ink 700, the others muted, with a 3px ink progress line that fills over the page time. With `prefers-reduced-motion: reduce` the line is static and full.
 - **Motion:** none besides the progress line; pages change without a transition.
 
+### Caretaker page (`/sensors/caretaker/`)
+
+A list of exceptions for the facility manager, used on a phone during a round and on a desktop. It answers "where do I have to go?", so a room without a finding is only counted, never shown.
+
+- **Container:** one centred white panel, at most about 900px wide, with the title, a summary line ("3 Hinweise · 107 Räume geprüft"), a freshness line and the groups.
+- **Groups:** a heading with its count and, where needed, one line that says what the finding rests on. Fixed order: windows, temperature, warm although empty, no statement possible. Empty groups are left out. A group with more than ten entries is folded behind a 44px button in control style ("Alle 90 Räume anzeigen"), except the windows.
+- **Entry:** one link per room, at least 44px high, separated by hairlines: room id (17px, 700) with the floor muted, the finding in words, the evidence (times, temperatures). Stacked below 640px.
+- **Colour:** none. A finding is an estimate, not the state of a value, so it gets no lamp colour; order and words carry the meaning.
+- **Wording:** always "vermutlich" for windows. The empty state says that nothing was found, never that all windows are closed. What was not checked (silent boxes, simulated rooms) is always said.
+
 ### Heute column
 - **Icon:** "Zuletzt gelüftet" carries a 16px window icon (frame with cross bars) before its label, drawn like the quantity icons. The other two pairs have none.
 - **Content:** the day since local midnight (Europe/Vienna): a caption heading "Heute", then three label and value pairs: "Über 1000 ppm" (time as "1 h 20 min", or "noch nicht"), "Höchstwert" (value, unit and time) and "Zuletzt gelüftet" ("ca. 10:45" or "heute nicht erkannt", with the caption "geschätzt aus dem CO₂-Verlauf" under a time). Without a reading today one line "Heute noch keine Werte".
