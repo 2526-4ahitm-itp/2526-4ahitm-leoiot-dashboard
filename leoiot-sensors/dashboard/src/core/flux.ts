@@ -114,3 +114,29 @@ export function aboveMinutesQuery(room: string, source: Source, startMs: number,
     `  |> keep(columns: ["_value"])`,
   ].join('\n');
 }
+
+/** The window lengths of the caretaker page: ten minutes for the last 72 hours, one hour for seven days. */
+export type ClimateEvery = '10m' | '1h';
+
+/**
+ * Means of fixed windows for all rooms at once, only readings of physical devices (`source == "sensor"`),
+ * only CO2 and temperature, all devices of a room merged, windows without readings left out, one row per
+ * room and window with `room`, `_time`, `co2` and `temperature`. The window's time is its end; the last
+ * window is cut at `endMs` and stamped with it. Windows are aligned to the clock, so `startMs` should be
+ * aligned too (a window cut at the start would be a short one).
+ */
+export function climateMeansQuery(startMs: number, endMs: number, every: ClimateEvery): string {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) throw new Error('invalid time range');
+  if (every !== '10m' && every !== '1h') throw new Error('invalid window');
+  const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  return [
+    `from(bucket: "${BUCKET}")`,
+    `  |> range(start: ${iso(startMs)}, stop: ${iso(endMs)})`,
+    `  |> filter(fn: (r) => r._measurement == "${MEASUREMENT}" and r.source == "sensor")`,
+    `  |> filter(fn: (r) => r._field == "co2" or r._field == "temperature")`,
+    `  |> keep(columns: ["_start", "_stop", "_time", "_value", "_field", "room"])`,
+    `  |> group(columns: ["room", "_field"])`,
+    `  |> aggregateWindow(every: ${every}, fn: mean, createEmpty: false)`,
+    `  |> pivot(rowKey: ["room", "_time"], columnKey: ["_field"], valueColumn: "_value")`,
+  ].join('\n');
+}

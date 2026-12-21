@@ -47,6 +47,23 @@ server {
         try_files $uri =404;
     }
 
+    # The caretaker page lists rooms with a window that is probably open, so it needs a login.
+    # The start script writes the file from SENSORS_CARETAKER_LOGIN; without it nginx refuses
+    # everyone (403). It protects the list, not the readings behind /sensors/api/query.
+    location = /sensors/caretaker {
+        return 301 /sensors/caretaker/;
+    }
+
+    location ^~ /sensors/caretaker/ {
+        auth_basic "LeoIoT Hausdienst";
+        auth_basic_user_file /etc/nginx/caretaker.htpasswd;
+        index index.html;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Robots-Tag "noindex" always;
+        try_files $uri $uri/ =404;
+    }
+
     # The page itself is always fetched again, so that a deployment arrives
     location /sensors/ {
         index index.html;

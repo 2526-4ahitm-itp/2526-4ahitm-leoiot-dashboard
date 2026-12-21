@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Hausdienst · LeoIoT Raumklima</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>
+// Keeps the saved theme and language from flashing; the page's own code reads the same keys.
+try {
+  var theme = localStorage.getItem('leoiot-sensors.theme');
+  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+  if (localStorage.getItem('leoiot-sensors.lang') === 'en') document.documentElement.lang = 'en';
+} catch (e) {}
+</script>
+</head>
+<body>
+<header class="bar ct-bar">
+  <div class="brand"><span id="brand">LeoIoT</span> <span id="brandSub">Raumklima</span></div>
+  <div class="spacer"></div>
+  <div class="ctl seg" role="group" id="langGroup" aria-label="Sprache">
+    <button type="button" data-lang="de" lang="de" aria-pressed="true">DE</button>
+    <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
+  </div>
+  <button type="button" class="ctl icon-btn" id="theme" aria-label="Dunkles Design einschalten">
+    <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+    <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
+  </button>
+</header>
+
+<main class="ct-main" id="ctApp">
+  <section class="ct-panel" aria-labelledby="ctTitle">
+    <h1 id="ctTitle">Hausdienst</h1>
+    <p class="ct-summary" id="ctSummary" data-tone="loading" aria-live="polite" aria-atomic="true"><span class="ct-lead" id="ctLead">Messwerte werden geladen …</span> <span class="ct-rest" id="ctRest" hidden></span></p>
+    <p class="ct-line" id="ctFresh" hidden></p>
+    <p class="ct-line" id="ctSim" hidden></p>
+    <div class="ct-groups" id="ctGroups"></div>
+    <div class="ct-notes" id="ctNotes" hidden>
+      <p id="ctNoteWindows" hidden></p>
+      <p id="ctNoteSummer" hidden></p>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="/src/caretaker.ts"></script>
+</body>
+</html>

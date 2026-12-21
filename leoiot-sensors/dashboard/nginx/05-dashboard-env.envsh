@@ -1,3 +1,16 @@
 #!/bin/sh
 # Read by the nginx image's start script before the template is filled.
 export SENSORS_DASHBOARD_INFLUX_TOKEN="${SENSORS_DASHBOARD_INFLUX_TOKEN:-}"
+
+# The login of the caretaker page: one line "name:password hash" as `openssl passwd -6` makes it.
+# Without a usable line there is no file, and nginx then refuses the page to everyone.
+caretaker_file=/etc/nginx/caretaker.htpasswd
+rm -f "$caretaker_file"
+case "${SENSORS_CARETAKER_LOGIN:-}" in
+  ?*:\$?*\$?*)
+    (umask 027 && printf '%s\n' "$SENSORS_CARETAKER_LOGIN" > "$caretaker_file" && chgrp nginx "$caretaker_file")
+    ;;
+  '') echo "caretaker page: no login set up (SENSORS_CARETAKER_LOGIN is empty), the page is closed" ;;
+  *) echo "caretaker page: SENSORS_CARETAKER_LOGIN is not \"name:hash\", the page is closed" ;;
+esac
+unset SENSORS_CARETAKER_LOGIN caretaker_file

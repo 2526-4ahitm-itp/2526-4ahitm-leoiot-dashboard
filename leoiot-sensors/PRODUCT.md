@@ -32,7 +32,7 @@ The values come from the school's own sensors in its own rooms, collected contin
 
 ## Operating Context
 
-- Opened in a browser on school desktops and laptops, without login, inside the school network.
+- Opened in a browser on school desktops and laptops, without login, inside the school network. The one exception is the caretaker page, which needs a login because it lists rooms with a window that is probably open (decided with Elias Pointinger on 2026-12-21). The login protects that list, not the readings, which stay open.
 - German and English user interface.
 - Today one real sensor box delivers measurements: `nili3` in room 105 (CO₂, temperature, humidity). All other rooms are fed with generated values by a simulator, marked `source = simulated`.
 - Room ids are the names on the door signs (`105`, `E10`, `UBiolab`, …), shown exactly as written there.
@@ -45,9 +45,10 @@ The values come from the school's own sensors in its own rooms, collected contin
 - **Temperature and humidity lamps:** two states each, shown in the dashboard only. Temperature is green from 19 to 25 °C and amber outside ("zu kalt", "zu warm"); relative humidity is green from 40 to 70 % and amber outside ("zu trocken", "zu feucht"). Source: § 28 Bundes-Arbeitsstättenverordnung (B-AStV): Abs. 1 Z 1 (19 to 25 °C for work with low physical load) and Abs. 5 Z 1 (40 to 70 % humidity). The humidity range is binding only for rooms with air conditioning and is used here as a guide value in every room. The source has no second step, so there is no red. These lamps never change the CO₂ traffic light or its status sentence. The sensor box's own LED shows CO₂ only (decided with Elias Pointinger on 2026-11-19).
 - **Day summary:** the room page summarises the current day since local midnight: time above 1000 ppm, the highest CO₂ value with its time, and an estimate of when the room was last aired (a CO₂ fall of at least 200 ppm within 15 minutes; a design parameter, not a health limit, always marked as an estimate).
 - **Freshness:** a value older than 5 minutes is shown as outdated with a warning (functional specification FR-08).
+- **Caretaker page (Hausdienst):** lists only rooms that need a visit or a decision: a window that is probably open, too cold or too warm, warm although empty for two days, or no current readings. Findings are estimates and worded as such; rooms with simulated values are never listed. The rules and limits are in `openspec/changes/sensors-caretaker-view/` (design parameters, tuned on room 105, not health limits).
 - **History:** selectable dates and time ranges; readings are kept for at least 13 months, so a month can be compared with the same month a year before.
 - **Data sources:** only the room-climate interfaces of `openspec/specs/platform/data-contract/`: measurement `room_climate` in InfluxDB for history, retained messages on `leoiot/room-climate/<room>` read anonymously over MQTT over WebSocket at `/mqtt` for live values. Legacy measurements and topics are never read.
-- **Devices:** desktop first; phone and tablet layouts follow in a later release (confirmed 2026-10-22).
+- **Devices:** desktop first; phone and tablet layouts follow in a later release (confirmed 2026-10-22). The caretaker page is made for phone and desktop from the start.
 - **No control:** viewing and monitoring only; no building automation, no opening or closing of windows.
 - **Undecided:** the URL path of the dashboard; the sensor overview's layout.
 
